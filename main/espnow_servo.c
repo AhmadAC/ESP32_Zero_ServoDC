@@ -119,7 +119,6 @@ static bool apply_gpio(int gpio)
         return false;
     }
 
-    // 1. If a servo slot is already active on this GPIO (e.g. slot 0 on GPIO 4), control it directly
     int existing = servo_find_by_gpio(gpio);
     if (existing >= 0) {
         s_ctrl_id = existing;
@@ -127,7 +126,6 @@ static bool apply_gpio(int gpio)
     }
 
     char err[64];
-    // 2. If we already control a slot, move it to the newly requested GPIO
     if (s_ctrl_id >= 0) {
         if (servo_cfg(s_ctrl_id, gpio, 'C', 0, 180, 0, false, WATCH_SLOT_NAME, err, sizeof(err))) {
             return true;
@@ -135,7 +133,6 @@ static bool apply_gpio(int gpio)
         return false;
     }
 
-    // 3. Otherwise, allocate a new slot for the watch
     int id = -1;
     if (servo_add(gpio, 'C', 0, 180, false, WATCH_SLOT_NAME, &id, err, sizeof(err))) {
         s_ctrl_id = id;
@@ -227,9 +224,11 @@ void espnow_servo_init(void)
     wifi_config_t ap_cfg;
     memset(&ap_cfg, 0, sizeof(ap_cfg));
     strcpy((char *)ap_cfg.ap.ssid, "ESP32S3-Servo");
+    ap_cfg.ap.ssid_len = (uint8_t)strlen("ESP32S3-Servo");
     ap_cfg.ap.channel = 1;
     ap_cfg.ap.authmode = WIFI_AUTH_OPEN;
     ap_cfg.ap.max_connection = 2;
+    ap_cfg.ap.beacon_interval = 100;
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &ap_cfg));
     ESP_ERROR_CHECK(esp_wifi_start());
 

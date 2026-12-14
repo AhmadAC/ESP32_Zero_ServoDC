@@ -11,5 +11,5 @@ idf_component_register(
         "cmd.c"
         "espnow_servo.c"
     INCLUDE_DIRS "."
-    REQUIRES nvs_flash driver esp_adc esp_timer bt esp_wifi esp_netif esp_event tinyusb lwip
+    REQUIRES nvs_flash driver esp_adc esp_timer bt esp_wifi esp_netif esp_event lwip
 )
