@@ -1,0 +1,87 @@
+Notes:
+Works really well
+can reprogram gpios and ble server name with html
+
+================================================================================
+          YD-ESP32-S3 MULTI-SERVO & HARDWARE PINOUT SPECIFICATION
+================================================================================
+
+1. SERVO MOTOR WIRING & HARDWARE CHANNELS:
+--------------------------------------------------------------------------------
+Default Actuator:  GPIO 4 (MainClaw) | 50Hz LEDC Hardware PWM
+Dynamic Capacity:  Up to 8 concurrent servo motors on independent GPIO channels
+Side Grouping:     Each servo can be assigned to Side 'C' (Center), 'L' (Left),
+                   or 'R' (Right) for coordinated group movement and trimming.
+Trim Range:        Mechanical calibration offset of -45 to +45 degrees per servo,
+                   persistently stored in NVS Flash.
+Permissible Pins:  Any valid output GPIO (0-18, 21, 33-48). Pins 19/20 and 22-32
+                   are protected for USB-Serial-JTAG and Quad/Octal SPI Flash/PSRAM.
+
+
+2. PS2 JOYSTICK & BUTTON MODULE WIRING:
+--------------------------------------------------------------------------------
+Function            YD-ESP32-S3 Pin     Configurable    Internal Config
+VRX (X-Axis)        GPIO 1              Yes (ADC1 1-10) ADC1 Channel 0
+VRY (Y-Axis)        GPIO 2              Yes (ADC1 1-10) ADC1 Channel 1
+SW (Push Button)    GPIO 3              Yes             Input with Pull-Up (Auto-Retract)
+K1 (Red Button)     GPIO 5              Yes             Input with Pull-Up (Open Max Angle)
+K2 (Green Button)   GPIO 6              Yes             Input with Pull-Up (Neutral 90 deg)
+K3 (Blue Button)    GPIO 7              Yes             Input with Pull-Up (45 deg)
+K4 (Yellow Button)  GPIO 8              Yes             Input with Pull-Up (Close 0 deg)
+
+
+3. TEXT COMMAND REFERENCE (BLE, USB-SERIAL, WEBSERVER & REPL):
+--------------------------------------------------------------------------------
+Multi-Servo Management:
+  getservos                                    : Output all active servo configurations
+  srv_add <gpio> <C|L|R> <min> <max> <inv> <name> : Add new servo slot (0-7)
+  srv_del <id>                                 : Remove servo slot and release GPIO
+  srv_cfg <id> <gpio> <C|L|R> <min> <max> <trim> <inv> <name> : Update configuration
+  srv <id> <angle>                             : Move specific servo by ID
+  srv_side <L|R|C> <angle>                     : Move all servos assigned to side
+  srv_trim <id> <trim>                         : Set individual trim (-45 to +45)
+  side_trim <L|R> <trim>                       : Set side trim directly
+  side_trim_nudge <L|R> <delta>                : Nudge side trim by +/- delta
+  srv_cal_save                                 : Commit all trims & configs to NVS
+  srv_reset                                    : Restore factory single-servo default
+
+Master Motion:
+  <0-180>                                      : Move all active servos to angle
+  nudge <+/-deg>                               : Increment/decrement all active servos
+  autoretract <on|off|toggle>                  : Toggle hold-to-open retract mode
+  status                                       : Output current servo and BLE status
+
+Hardware GPIO Remapping:
+  gethw                                        : Query hardware peripheral pins
+  setpins joy <vrx> <vry> <sw> <k1> <k2> <k3> <k4> : Remap joystick & button pins
+
+
+4. ESP-NOW (WATCH "Servo" APP):
+--------------------------------------------------------------------------------
+  The board answers the watch automatically (no pairing): the watch broadcasts a
+  DISCOVER packet while hopping Wi-Fi channels; the SoftAP sits on channel 1, so
+  ESP-NOW does too. After that the watch sends ~10 CMD packets/s (angle + GPIO) and
+  the board returns STATUS (angle, GPIO) every 500 ms. Packet = 8 bytes, magic 'WS'.
+  The watch controls a servo slot named "Watch" (0-180 deg). When the watch picks
+  another GPIO the slot is re-pinned (and saved to NVS), or the watch takes over the
+  slot that already uses that pin. Refused pins (USB 19/20, flash 22-32, joystick/
+  button pins) are reported back to the watch. Source: main/espnow_servo.cpp.
+
+5. HTTP REST API ENDPOINTS:
+--------------------------------------------------------------------------------
+  GET /set?angle=<0-180>                       : Move all active servos
+  GET /get                                     : JSON status (angle, autoretract, count)
+  GET /autoretract?val=<0|1>                   : Enable or disable auto-retract
+  GET /api/servos                              : JSON array of all active servo slots
+  GET /api/servo/add?gpio=&side=&min=&max=&inv=&name=
+  GET /api/servo/remove?id=
+  GET /api/servo/update?id=&gpio=&side=&min=&max=&trim=&inv=&name=
+  GET /api/servo/set?id=<id|all>&angle=
+  GET /api/servo/side?side=<L|R|C>&angle=
+  GET /api/servo/side_trim?side=<L|R>&delta=&trim=
+  GET /api/servo/save                          : Commit trims to NVS
+  GET /api/servo/reset                         : Reset servo config to defaults
+  GET /api/hw/get                              : JSON map of joystick GPIOs
+  GET /api/hw/pins?type=joystick&...           : Remap joystick GPIOs
+  GET /api/cmd?c=<command>                     : Execute any text console command
+================================================================================

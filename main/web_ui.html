@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>ESP32-S3 Servo &amp; Joystick Control Center</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; width: 100%; background: #020617; color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif; }
+    body { display: flex; flex-direction: column; padding: max(12px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom)); overflow: hidden; }
+    .scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; }
+    .scroll::-webkit-scrollbar { display: none; }
+    .panel { background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .sec-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; display: flex; align-items: center; gap: 6px; }
+    .btn { background: #1e293b; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 9px; color: #f1f5f9; font-size: 11px; font-weight: 700; padding: 7px 10px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: transform 0.08s ease; user-select: none; }
+    .btn:active { transform: scale(0.95); }
+    .btn-sky { background: #0284c7; border-color: #38bdf8; }
+    .btn-emerald { background: #059669; border-color: #34d399; }
+    .btn-amber { background: #d97706; border-color: #fbbf24; color: #000; }
+    .btn-red { background: #dc2626; border-color: #f87171; }
+    .badge { font-size: 10px; font-family: monospace; font-weight: 700; padding: 2px 7px; border-radius: 9999px; background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
+    input[type=range] { -webkit-appearance: none; width: 100%; height: 8px; border-radius: 4px; background: #334155; outline: none; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #38bdf8; border: 2px solid #fff; cursor: pointer; }
+    .inp, select { width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 7px; padding: 7px 8px; color: #fff; font-size: 11px; font-family: monospace; outline: none; }
+    .inp:focus, select:focus { border-color: #38bdf8; }
+    .lbl { font-size: 9px; color: #94a3b8; font-weight: 700; text-transform: uppercase; display: block; margin-bottom: 3px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+    .servo-card { background: rgba(2, 6, 23, 0.6); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 7px; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.85); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 14px; }
+    .modal-box { background: #0f172a; border: 1px solid #38bdf8; border-radius: 16px; width: 100%; max-width: 440px; max-height: 90vh; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    #toast { position: fixed; top: 12px; left: 50%; transform: translateX(-50%) translateY(-60px); background: #0f172a; border: 1px solid #38bdf8; border-radius: 10px; padding: 8px 14px; font-size: 11px; font-weight: 700; opacity: 0; transition: all 0.2s ease; z-index: 2000; pointer-events: none; }
+    #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+  </style>
+</head>
+<body>
+  <div id="toast">Ready</div>
+
+  <header style="padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.1); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+    <div>
+      <h1 style="font-size:1rem; font-weight:700;">ESP32-S3 Servo Controller</h1>
+      <div style="display:flex; align-items:center; gap:6px; margin-top:2px;">
+        <span style="width:8px; height:8px; border-radius:50%; background:#10b981;"></span>
+        <span style="font-size:10px; color:#94a3b8;">Wi-Fi Active | BLE: <strong id="web-ble-name-lbl" style="color:#38bdf8;">ESP32S3-Servo</strong></span>
+      </div>
+    </div>
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <button type="button" class="btn" onclick="openBleModal()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6.5 6.5 11 11L12 23V1l5.5 5.5-11 11"></path></svg>
+        <span>BLE Name</span>
+      </button>
+      <button type="button" class="btn btn-sky" onclick="openHwModal()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"></rect><line x1="9" y1="9" x2="9.01" y2="9"></line><line x1="15" y1="9" x2="15.01" y2="15"></line><line x1="9" y1="15" x2="9.01" y2="15"></line><line x1="15" y1="15" x2="15.01" y2="15"></line></svg>
+        <span>Joystick Pins</span>
+      </button>
+      <button type="button" class="btn btn-emerald" onclick="openAddServoModal()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        <span>Add Servo</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="scroll" style="margin-top:10px;">
+    <!-- Side Trim Calibration Panel -->
+    <div class="panel" style="border-color:rgba(245,158,11,0.4);">
+      <div class="hdr">
+        <span class="sec-title" style="color:#f59e0b;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+          Side Trim &amp; Calibration
+        </span>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn btn-amber" onclick="saveServoCalibration()">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+            <span>Save to Flash</span>
+          </button>
+          <button type="button" class="btn" onclick="toggleAutoRetract()" id="retract-btn">Retract: ON</button>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div style="background:rgba(2,6,23,0.5); padding:8px 10px; border-radius:10px; border:1px solid rgba(255,255,255,0.08);">
+          <div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:4px;">
+            <span>Left Side Trim:</span>
+            <span id="side-trim-l-val" style="color:#f59e0b; font-family:monospace; font-weight:700;">0</span>
+          </div>
+          <div style="display:flex; gap:4px; margin-top:6px;">
+            <button type="button" class="btn" style="flex:1;" onclick="nudgeSideTrim('L', -5)">-5</button>
+            <button type="button" class="btn" style="flex:1;" onclick="nudgeSideTrim('L', -1)">-1</button>
+            <button type="button" class="btn" style="flex:1;" onclick="nudgeSideTrim('L', 1)">+1</button>
+            <button type="button" class="btn" style="flex:1;" onclick="nudgeSideTrim('L', 5)">+5</button>
+          </div>
+        </div>
+
+        <div style="background:rgba(2,6,23,0.5); padding:8px 10px; border-radius:10px; border:1px solid rgba(255,255,255,0.08);">
+          <div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:4px;">
+            <span>Right Side Trim:</span>
+            <span id="side-trim-r-val" style="color:#f59e0b; font-family:monospace; font-weight:700;">0</span>
+          </div>
+          <div style="display:flex; gap:4px; margin-top:6px;">
+            <button type="button" class="btn" style="flex:1;" onclick="nudgeSideTrim('R', -5)">-5</button>
+            <button type="button" class="btn" style="flex:1;" onclick="nudgeSideTrim('R', -1)">-1</button>
+            <button type="button" class="btn" style="flex:1;" onclick="nudgeSideTrim('R', 1)">+1</button>
+            <button type="button" class="btn" style="flex:1;" onclick="nudgeSideTrim('R', 5)">+5</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid3">
+        <button type="button" class="btn" onclick="sendMasterSideAngle('L', 0)">Left Close (0 deg)</button>
+        <button type="button" class="btn" onclick="sendMasterSideAngle('C', 90)">All Center (90 deg)</button>
+        <button type="button" class="btn" onclick="sendMasterSideAngle('R', 135)">Right Open (135 deg)</button>
+      </div>
+    </div>
+
+    <!-- Multi-Servo Dynamic Actuator List -->
+    <div class="panel">
+      <div class="hdr">
+        <span class="sec-title" style="color:#38bdf8;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          Active Servo Controllers (<span id="srv-count-badge">0</span>)
+        </span>
+        <button type="button" class="btn" onclick="fetchServos()">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+          <span>Refresh</span>
+        </button>
+      </div>
+
+      <div id="servos-container" style="display:flex; flex-direction:column; gap:8px;">
+        <div style="font-size:11px; color:#94a3b8; font-style:italic;">No active servo controllers. Click "+ Add Servo" above.</div>
+      </div>
+    </div>
+
+    <!-- Quick Presets & Direct Master Angle Slider -->
+    <div class="panel">
+      <div class="hdr">
+        <span class="sec-title" style="color:#38bdf8;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 19 21 12 17 5 21 12 2"></polygon></svg>
+          Quick Presets &amp; Direct Actions
+        </span>
+        <span id="web-master-ang-badge" class="badge">Angle: 0&deg;</span>
+      </div>
+
+      <!-- Master Sweep Slider -->
+      <div style="display:flex; flex-direction:column; gap:4px; background:rgba(2,6,23,0.5); padding:8px 10px; border-radius:10px; border:1px solid rgba(255,255,255,0.08);">
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:10px; color:#94a3b8;">
+          <span>0&deg; (Closed)</span>
+          <span style="color:#f8fafc; font-weight:600;">Master Sweep Control</span>
+          <span>180&deg; (Full Open)</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <input type="range" id="web-master-slider" min="0" max="180" value="0" oninput="onWebMasterSlider(this.value)">
+        </div>
+      </div>
+
+      <div class="grid5">
+        <button type="button" class="btn" onclick="setWebPresetAngle(0)">0 deg</button>
+        <button type="button" class="btn" onclick="setWebPresetAngle(45)">45 deg</button>
+        <button type="button" class="btn" onclick="setWebPresetAngle(90)">90 deg</button>
+        <button type="button" class="btn" onclick="setWebPresetAngle(135)">135 deg</button>
+        <button type="button" class="btn btn-sky" onclick="setWebPresetAngle(180)">180 deg</button>
+      </div>
+
+      <div class="grid4">
+        <button type="button" class="btn" onclick="apiGet('/api/cmd?c=nudge%20-10')">-10 deg</button>
+        <button type="button" class="btn" onclick="apiGet('/api/cmd?c=nudge%20-2')">-2 deg</button>
+        <button type="button" class="btn" onclick="apiGet('/api/cmd?c=nudge%20%2B2')">+2 deg</button>
+        <button type="button" class="btn" onclick="apiGet('/api/cmd?c=nudge%20%2B10')">+10 deg</button>
+      </div>
+    </div>
+
+    <!-- Interactive Serial Terminal -->
+    <div class="panel">
+      <div class="hdr">
+        <span class="sec-title" style="color:#94a3b8;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+          Serial Command Console
+        </span>
+        <button type="button" class="btn" onclick="clearTerm()">Clear</button>
+      </div>
+      <div id="term" style="height:120px; overflow-y:auto; background:#020617; border:1px solid #1e293b; border-radius:8px; padding:8px; font-family:monospace; font-size:10px; color:#cbd5e1; display:flex; flex-direction:column; gap:2px;">
+        <div style="color:#64748b;">Ready. Enter command below...</div>
+      </div>
+      <form onsubmit="handleSendTerm(event)" style="display:flex; gap:6px;">
+        <input type="text" id="term-input" class="inp" placeholder="status, 90, setname MyClaw, getservos...">
+        <button type="submit" class="btn btn-sky">Send</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- RENAME BLUETOOTH DEVICE MODAL -->
+  <div id="modal-ble" class="modal-bg">
+    <form class="modal-box" onsubmit="submitBleModal(event)">
+      <div class="hdr">
+        <span style="font-size:13px; font-weight:700; color:#38bdf8; display:flex; align-items:center; gap:6px;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6.5 6.5 11 11L12 23V1l5.5 5.5-11 11"></path></svg>
+          Rename Bluetooth Advertising Name
+        </span>
+        <button type="button" class="btn" onclick="closeModal('modal-ble')">Close</button>
+      </div>
+
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <label class="lbl" for="web-ble-input">Advertising Name (1-24 ASCII chars):</label>
+          <span id="web-ble-char-count" style="font-size:9px; font-family:monospace; color:#38bdf8;">0 / 24</span>
+        </div>
+        <input type="text" id="web-ble-input" class="inp" maxlength="24" placeholder="e.g. ClawBot-01" oninput="updateWebBleCharCount()">
+        <p style="font-size:10px; color:#94a3b8; margin-top:6px; line-height:1.35;">
+          Saved permanently to ESP32 NVS Flash. If a BLE client is currently connected, disconnect and re-scan on iOS to advertise the new name.
+        </p>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; gap:8px; margin-top:6px;">
+        <button type="button" class="btn" onclick="resetWebBleName()">Default</button>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn" onclick="closeModal('modal-ble')">Cancel</button>
+          <button type="submit" class="btn btn-emerald">Save Name</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <!-- ADD / EDIT SERVO MODAL -->
+  <div id="modal-servo" class="modal-bg">
+    <div class="modal-box">
+      <div class="hdr">
+        <span id="modal-servo-title" style="font-size:13px; font-weight:700; color:#38bdf8;">Add New Servo Controller</span>
+        <button type="button" class="btn" onclick="closeModal('modal-servo')">Close</button>
+      </div>
+
+      <input type="hidden" id="ms-id" value="-1">
+      <div>
+        <label class="lbl">Servo Name:</label>
+        <input type="text" id="ms-name" class="inp" placeholder="e.g. LeftClaw or ArmPitch">
+      </div>
+      <div class="grid2">
+        <div>
+          <label class="lbl">GPIO Pin (PWM):</label>
+          <input type="number" id="ms-gpio" class="inp" min="0" max="48" value="4">
+        </div>
+        <div>
+          <label class="lbl">Side Group:</label>
+          <select id="ms-side">
+            <option value="C">Center / Both</option>
+            <option value="L">Left Side</option>
+            <option value="R">Right Side</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid3">
+        <div>
+          <label class="lbl">Min Angle:</label>
+          <input type="number" id="ms-min" class="inp" min="0" max="180" value="0">
+        </div>
+        <div>
+          <label class="lbl">Max Angle:</label>
+          <input type="number" id="ms-max" class="inp" min="0" max="180" value="135">
+        </div>
+        <div>
+          <label class="lbl">Invert Dir:</label>
+          <select id="ms-inv">
+            <option value="0">Normal</option>
+            <option value="1">Inverted</option>
+          </select>
+        </div>
+      </div>
+      <div id="ms-trim-box" style="display:none;">
+        <label class="lbl">Trim Offset (-45..+45):</label>
+        <input type="number" id="ms-trim" class="inp" min="-45" max="45" value="0">
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:8px;">
+        <button type="button" class="btn" onclick="closeModal('modal-servo')">Cancel</button>
+        <button type="button" class="btn btn-emerald" onclick="submitServoModal()">Save Servo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- REPROGRAM JOYSTICK GPIOS MODAL -->
+  <div id="modal-hw" class="modal-bg">
+    <div class="modal-box">
+      <div class="hdr">
+        <span style="font-size:13px; font-weight:700; color:#38bdf8;">Reprogram PS2 Joystick GPIOs</span>
+        <button type="button" class="btn" onclick="closeModal('modal-hw')">Close</button>
+      </div>
+
+      <span class="lbl" style="color:#fbbf24; margin-top:6px;">PS2 Joystick (VRX/VRY require ADC1: 1-10):</span>
+      <div class="grid2">
+        <div><label class="lbl">VRX (ADC1):</label><input type="number" id="hw-vrx" class="inp" value="1"></div>
+        <div><label class="lbl">VRY (ADC1):</label><input type="number" id="hw-vry" class="inp" value="2"></div>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(5,1fr); gap:4px; margin-top:6px;">
+        <div><label class="lbl">SW:</label><input type="number" id="hw-sw" class="inp" value="3"></div>
+        <div><label class="lbl">K1:</label><input type="number" id="hw-k1" class="inp" value="5"></div>
+        <div><label class="lbl">K2:</label><input type="number" id="hw-k2" class="inp" value="6"></div>
+        <div><label class="lbl">K3:</label><input type="number" id="hw-k3" class="inp" value="7"></div>
+        <div><label class="lbl">K4:</label><input type="number" id="hw-k4" class="inp" value="8"></div>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">
+        <button type="button" class="btn" onclick="closeModal('modal-hw')">Cancel</button>
+        <button type="button" class="btn btn-emerald" onclick="saveHardwarePins()">Apply GPIOs</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let gServos = [];
+    let gAutoRetract = true;
+    let gSideTrimL = 0;
+    let gSideTrimR = 0;
+    let gBleName = "ESP32S3-Servo";
+    let toastTimer = null;
+    let webMasterThrottleTimer = null;
+    let pendingWebMasterAngle = null;
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      if (!t) return;
+      t.innerText = msg;
+      t.classList.add("show");
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove("show"), 2400);
+    }
+
+    function appendTerm(msg) {
+      const term = document.getElementById("term");
+      if (!term) return;
+      const d = document.createElement("div");
+      d.innerText = msg;
+      term.appendChild(d);
+      term.scrollTop = term.scrollHeight;
+    }
+
+    function clearTerm() {
+      const term = document.getElementById("term");
+      if (term) term.innerHTML = '<div style="color:#64748b;">Logs cleared.</div>';
+    }
+
+    async function apiGet(path) {
+      try {
+        const res = await fetch(path);
+        return await res.text();
+      } catch (e) {
+        appendTerm("Fetch error: " + e.message);
+        return null;
+      }
+    }
+
+    async function apiGetJson(path) {
+      try {
+        const res = await fetch(path);
+        return await res.json();
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function updateWebBleNameDisplay(name) {
+      if (!name) return;
+      gBleName = name;
+      const lbl = document.getElementById("web-ble-name-lbl");
+      if (lbl) lbl.innerText = name;
+    }
+
+    function updateWebBleCharCount() {
+      const inp = document.getElementById("web-ble-input");
+      const cnt = document.getElementById("web-ble-char-count");
+      if (inp && cnt) {
+        cnt.innerText = `${inp.value.length} / 24`;
+      }
+    }
+
+    async function openBleModal() {
+      const data = await apiGetJson("/api/ble/name");
+      if (data && data.name) {
+        updateWebBleNameDisplay(data.name);
+      }
+      const inp = document.getElementById("web-ble-input");
+      if (inp) {
+        inp.value = gBleName;
+        updateWebBleCharCount();
+        setTimeout(() => inp.focus(), 50);
+      }
+      openModal("modal-ble");
+    }
+
+    function resetWebBleName() {
+      const inp = document.getElementById("web-ble-input");
+      if (inp) {
+        inp.value = "ESP32S3-Servo";
+        updateWebBleCharCount();
+      }
+    }
+
+    async function submitBleModal(e) {
+      if (e) e.preventDefault();
+      const inp = document.getElementById("web-ble-input");
+      if (!inp) return;
+      const cleaned = inp.value.replace(/[^\x20-\x7E]/g, "").trim().slice(0, 24);
+      if (!cleaned) {
+        showToast("Enter a valid name (1-24 ASCII chars)");
+        return;
+      }
+      const res = await apiGetJson(`/api/ble/name?name=${encodeURIComponent(cleaned)}`);
+      if (res && res.name) {
+        updateWebBleNameDisplay(res.name);
+        closeModal("modal-ble");
+        showToast(`BLE renamed to "${res.name}"`);
+        appendTerm(`>> BLE advertising name set to '${res.name}'.`);
+      } else {
+        showToast("Failed to update BLE name");
+      }
+    }
+
+    function updateWebMasterSliderDisplay(ang) {
+      let num = parseInt(ang, 10);
+      if (isNaN(num)) num = 0;
+      if (num < 0) num = 0;
+      if (num > 180) num = 180;
+      const badge = document.getElementById("web-master-ang-badge");
+      const slider = document.getElementById("web-master-slider");
+      if (badge) badge.innerText = `Angle: ${num}\u00B0`;
+      if (slider && document.activeElement !== slider) slider.value = num;
+    }
+
+    function onWebMasterSlider(val) {
+      const num = parseInt(val, 10);
+      updateWebMasterSliderDisplay(num);
+      pendingWebMasterAngle = num;
+      if (!webMasterThrottleTimer) {
+        webMasterThrottleTimer = setTimeout(async () => {
+          webMasterThrottleTimer = null;
+          if (pendingWebMasterAngle !== null) {
+            await apiGet(`/set?angle=${pendingWebMasterAngle}`);
+            pendingWebMasterAngle = null;
+          }
+        }, 40);
+      }
+    }
+
+    async function setWebPresetAngle(ang) {
+      updateWebMasterSliderDisplay(ang);
+      await apiGet(`/set?angle=${ang}`);
+      showToast(`Set angle to ${ang}\u00B0`);
+    }
+
+    async function fetchServos() {
+      const data = await apiGetJson("/api/servos");
+      if (!data || !data.servos) return;
+      gServos = data.servos;
+      document.getElementById("srv-count-badge").innerText = gServos.length;
+      renderServoCards();
+      computeSideTrims();
+    }
+
+    function computeSideTrims() {
+      const l = gServos.filter(s => s.side === "L");
+      const r = gServos.filter(s => s.side === "R");
+      gSideTrimL = l.length > 0 ? l[0].trim : 0;
+      gSideTrimR = r.length > 0 ? r[0].trim : 0;
+      document.getElementById("side-trim-l-val").innerText = (gSideTrimL > 0 ? "+" : "") + gSideTrimL;
+      document.getElementById("side-trim-r-val").innerText = (gSideTrimR > 0 ? "+" : "") + gSideTrimR;
+    }
+
+    function renderServoCards() {
+      const c = document.getElementById("servos-container");
+      if (!c) return;
+      if (gServos.length === 0) {
+        c.innerHTML = '<div style="font-size:11px; color:#94a3b8; font-style:italic;">No active servo controllers. Click "+ Add Servo" above.</div>';
+        return;
+      }
+      c.innerHTML = "";
+      gServos.forEach(s => {
+        const card = document.createElement("div");
+        card.className = "servo-card";
+        const sideBadge = s.side === "L" ? "LEFT" : (s.side === "R" ? "RIGHT" : "CENTER");
+        card.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <span style="font-size:12px; font-weight:700; color:#f8fafc;">${s.name}</span>
+              <span style="font-size:10px; color:#94a3b8; margin-left:6px;">GPIO ${s.gpio} | [${sideBadge}]</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span id="srv-deg-${s.id}" class="badge">${s.angle}&deg;</span>
+              <button type="button" class="btn" style="padding:4px 7px;" onclick="openEditServoModal(${s.id})">Edit</button>
+              <button type="button" class="btn btn-red" style="padding:4px 7px;" onclick="removeServo(${s.id})">Delete</button>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <input type="range" min="${s.min}" max="${s.max}" value="${s.angle}" oninput="onServoSlider(${s.id}, this.value)">
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; font-size:10px; color:#94a3b8;">
+            <span>Range: ${s.min}&deg; - ${s.max}&deg; ${s.inv ? "(Inv)" : ""}</span>
+            <span>Trim: <strong style="color:#f59e0b;">${(s.trim > 0 ? "+" : "") + s.trim}</strong></span>
+          </div>
+        `;
+        c.appendChild(card);
+      });
+    }
+
+    let srvThrottleTimer = null;
+    let pendingSrvAngles = {};
+    function onServoSlider(id, val) {
+      document.getElementById(`srv-deg-${id}`).innerText = val + "\u00B0";
+      pendingSrvAngles[id] = val;
+      if (!srvThrottleTimer) {
+        srvThrottleTimer = setTimeout(async () => {
+          srvThrottleTimer = null;
+          const ids = Object.keys(pendingSrvAngles);
+          for (const sId of ids) {
+            await apiGet(`/api/servo/set?id=${sId}&angle=${pendingSrvAngles[sId]}`);
+          }
+          pendingSrvAngles = {};
+        }, 50);
+      }
+    }
+
+    async function sendMasterSideAngle(side, angle) {
+      await apiGet(`/api/servo/side?side=${side}&angle=${angle}`);
+      await fetchServos();
+      showToast(`Side ${side} moved to ${angle}\u00B0`);
+    }
+
+    async function nudgeSideTrim(side, delta) {
+      await apiGet(`/api/servo/side_trim?side=${side}&delta=${delta}`);
+      await fetchServos();
+      showToast(`Side ${side} Trim nudged ${delta > 0 ? "+" : ""}${delta}`);
+    }
+
+    async function saveServoCalibration() {
+      await apiGet("/api/servo/save");
+      showToast("Servo Trims & Configs saved to NVS Flash!");
+    }
+
+    async function toggleAutoRetract() {
+      gAutoRetract = !gAutoRetract;
+      await apiGet(`/autoretract?val=${gAutoRetract ? 1 : 0}`);
+      document.getElementById("retract-btn").innerText = `Retract: ${gAutoRetract ? "ON" : "OFF"}`;
+      showToast(`Auto-Retract: ${gAutoRetract ? "ON" : "OFF"}`);
+    }
+
+    function openAddServoModal() {
+      document.getElementById("modal-servo-title").innerText = "Add New Servo Controller";
+      document.getElementById("ms-id").value = "-1";
+      document.getElementById("ms-name").value = `Servo_${gServos.length + 1}`;
+      document.getElementById("ms-gpio").value = "4";
+      document.getElementById("ms-side").value = "C";
+      document.getElementById("ms-min").value = "0";
+      document.getElementById("ms-max").value = "135";
+      document.getElementById("ms-inv").value = "0";
+      document.getElementById("ms-trim-box").style.display = "none";
+      openModal("modal-servo");
+    }
+
+    function openEditServoModal(id) {
+      const s = gServos.find(item => item.id === id);
+      if (!s) return;
+      document.getElementById("modal-servo-title").innerText = `Edit Servo: ${s.name}`;
+      document.getElementById("ms-id").value = s.id;
+      document.getElementById("ms-name").value = s.name;
+      document.getElementById("ms-gpio").value = s.gpio;
+      document.getElementById("ms-side").value = s.side;
+      document.getElementById("ms-min").value = s.min;
+      document.getElementById("ms-max").value = s.max;
+      document.getElementById("ms-inv").value = s.inv ? "1" : "0";
+      document.getElementById("ms-trim").value = s.trim;
+      document.getElementById("ms-trim-box").style.display = "block";
+      openModal("modal-servo");
+    }
+
+    async function submitServoModal() {
+      const id = parseInt(document.getElementById("ms-id").value, 10);
+      const name = encodeURIComponent(document.getElementById("ms-name").value.trim() || "Servo");
+      const gpio = document.getElementById("ms-gpio").value;
+      const side = document.getElementById("ms-side").value;
+      const min = document.getElementById("ms-min").value;
+      const max = document.getElementById("ms-max").value;
+      const inv = document.getElementById("ms-inv").value;
+      const trim = document.getElementById("ms-trim").value;
+
+      if (id < 0) {
+        await apiGet(`/api/servo/add?gpio=${gpio}&side=${side}&min=${min}&max=${max}&inv=${inv}&name=${name}`);
+      } else {
+        await apiGet(`/api/servo/update?id=${id}&gpio=${gpio}&side=${side}&min=${min}&max=${max}&trim=${trim}&inv=${inv}&name=${name}`);
+      }
+      closeModal("modal-servo");
+      await fetchServos();
+      showToast("Servo saved successfully!");
+    }
+
+    async function removeServo(id) {
+      if (!confirm("Are you sure you want to remove this servo?")) return;
+      await apiGet(`/api/servo/remove?id=${id}`);
+      await fetchServos();
+      showToast("Servo removed.");
+    }
+
+    async function openHwModal() {
+      const data = await apiGetJson("/api/hw/get");
+      if (data && data.joystick) {
+        document.getElementById("hw-vrx").value = data.joystick.vrx;
+        document.getElementById("hw-vry").value = data.joystick.vry;
+        document.getElementById("hw-sw").value  = data.joystick.sw;
+        document.getElementById("hw-k1").value  = data.joystick.k1;
+        document.getElementById("hw-k2").value  = data.joystick.k2;
+        document.getElementById("hw-k3").value  = data.joystick.k3;
+        document.getElementById("hw-k4").value  = data.joystick.k4;
+      }
+      openModal("modal-hw");
+    }
+
+    async function saveHardwarePins() {
+      const vrx = document.getElementById("hw-vrx").value;
+      const vry = document.getElementById("hw-vry").value;
+      const sw  = document.getElementById("hw-sw").value;
+      const k1  = document.getElementById("hw-k1").value;
+      const k2  = document.getElementById("hw-k2").value;
+      const k3  = document.getElementById("hw-k3").value;
+      const k4  = document.getElementById("hw-k4").value;
+      await apiGet(`/api/hw/pins?type=joystick&vrx=${vrx}&vry=${vry}&sw=${sw}&k1=${k1}&k2=${k2}&k3=${k3}&k4=${k4}`);
+      closeModal("modal-hw");
+      showToast("Joystick GPIO pins saved!");
+    }
+
+    async function handleSendTerm(e) {
+      e.preventDefault();
+      const inp = document.getElementById("term-input");
+      const cmd = inp.value.trim();
+      if (!cmd) return;
+      appendTerm("> " + cmd);
+      inp.value = "";
+      const resp = await apiGet(`/api/cmd?c=${encodeURIComponent(cmd)}`);
+      if (resp) appendTerm(resp);
+      await fetchServos();
+      const st = await apiGetJson("/get");
+      if (st && st.ble_name) updateWebBleNameDisplay(st.ble_name);
+    }
+
+    function openModal(id) { document.getElementById(id).style.display = "flex"; }
+    function closeModal(id) { document.getElementById(id).style.display = "none"; }
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      await fetchServos();
+      const st = await apiGetJson("/get");
+      if (st) {
+        if (st.angle !== undefined) {
+          updateWebMasterSliderDisplay(st.angle);
+        }
+        if (st.autoretract !== undefined) {
+          gAutoRetract = st.autoretract === 1;
+          document.getElementById("retract-btn").innerText = `Retract: ${gAutoRetract ? "ON" : "OFF"}`;
+        }
+        if (st.ble_name) {
+          updateWebBleNameDisplay(st.ble_name);
+        }
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>ESP32-S3 Motor, Servo &amp; Control Center</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <div id="toast-notification">
+    <svg id="toast-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="20 6 9 17 4 12"></polyline>
+    </svg>
+    <span id="toast-message">Notification</span>
+  </div>
+
+  <header style="padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.1); display:flex; align-items:center; justify-content:space-between; gap:8px;">
+    <div>
+      <h1 style="font-size:1.05rem; font-weight:700; letter-spacing:-0.02em;">Motor &amp; Servo Control Center</h1>
+      <div style="display:flex; align-items:center; gap:6px; margin-top:2px;">
+        <div id="status-dot" style="width:8px; height:8px; border-radius:9999px; background:#f43f5e; box-shadow:0 0 6px #f43f5e; transition:background 0.2s;"></div>
+        <span id="status-text" style="font-size:11px; color:rgba(255,255,255,0.6);">Disconnected</span>
+      </div>
+    </div>
+    <div style="display:flex; align-items:center; gap:6px;">
+      <button type="button" onclick="openPinMapModal()" style="background:#1e293b; border:1px solid rgba(255,255,255,0.2); border-radius:8px; padding:5px 9px; color:#38bdf8; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:4px;">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect>
+          <rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect>
+          <line x1="6" y1="6" x2="6.01" y2="6"></line>
+          <line x1="6" y1="18" x2="6.01" y2="18"></line>
+        </svg>
+        <span>GPIO Map</span>
+      </button>
+      <span id="backend-badge" style="padding:3px 8px; border-radius:9999px; background:rgba(255,255,255,0.1); font-size:10px; color:rgba(255,255,255,0.6);">Core BLE</span>
+    </div>
+  </header>
+
+  <div class="glass-panel" style="margin:8px 0; padding:10px 14px; border-radius:14px; display:flex; align-items:center; justify-content:space-between; gap:10px;">
+    <div style="min-width:0; flex:1;">
+      <div style="font-size:10px; color:rgba(255,255,255,0.5); text-transform:uppercase; letter-spacing:0.05em; font-weight:600;">Active ESP32-S3 Unit</div>
+      <div style="display:flex; align-items:center; gap:6px; min-width:0; margin-top:2px;">
+        <div id="device-name" style="font-size:13px; font-weight:700; color:white; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">None Connected</div>
+        <button id="rename-ble-btn" type="button" onclick="openBleRenameModal()" title="Rename Bluetooth Advertising Name" style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.35); border-radius:6px; padding:3px 7px; color:#38bdf8; font-size:10px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px; flex-shrink:0;">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+          </svg>
+          <span>Rename</span>
+        </button>
+      </div>
+    </div>
+    <button id="connect-btn" type="button" onclick="toggleConnection()" style="height:40px; padding:0 16px; border-radius:10px; background:#2563eb; color:white; font-size:12px; font-weight:700; border:none; cursor:pointer; display:flex; align-items:center; gap:6px; flex-shrink:0; box-shadow:0 4px 12px rgba(37,99,235,0.4);">
+      <svg style="width:15px; height:15px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m6.5 6.5 11 11L12 23V1l5.5 5.5-11 11"></path>
+      </svg>
+      <span>Connect BLE</span>
+    </button>
+  </div>
+
+  <main style="flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:12px; padding-right:2px;" class="no-scrollbar">
+
+    <!-- DC Motor Drivers Panel -->
+    <div class="glass-panel" style="border-radius:16px; padding:12px; display:flex; flex-direction:column; gap:10px; border-color:rgba(16,185,129,0.45);">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:6px; gap:6px; flex-wrap:wrap;">
+        <span style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:#34d399; display:flex; align-items:center; gap:6px; white-space:nowrap;">
+          <svg style="width:15px; height:15px; flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M9 12h6"></path>
+            <path d="M12 9v6"></path>
+          </svg>
+          DC Motor Drivers (<span id="active-motor-badge">0</span>)
+        </span>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <button type="button" onclick="stopAllMotors()" style="background:#dc2626; border:none; border-radius:8px; padding:4px 8px; color:white; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:4px; white-space:nowrap;">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"></rect></svg>
+            <span>Stop All</span>
+          </button>
+          <button type="button" onclick="openAddMotorDialog()" style="background:#059669; border:none; border-radius:8px; padding:4px 8px; color:white; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:4px; white-space:nowrap;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            <span>Add Motor</span>
+          </button>
+          <button type="button" onclick="requestMotorsSync()" style="background:none; border:none; color:#34d399; font-size:10px; font-weight:600; cursor:pointer;">Sync</button>
+        </div>
+      </div>
+
+      <div id="motor-list-container" style="display:flex; flex-direction:column; gap:8px;">
+        <div style="font-size:11px; color:rgba(255,255,255,0.4); font-style:italic;">No DC motor drivers configured. Click "+ Add Motor" above.</div>
+      </div>
+    </div>
+
+    <!-- Left & Right Calibration & Trim Panel -->
+    <div class="glass-panel" style="border-radius:16px; padding:12px; display:flex; flex-direction:column; gap:10px; border-color:rgba(245,158,11,0.4);">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:6px;">
+        <span style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:#f59e0b; display:flex; align-items:center; gap:6px;">
+          <svg style="width:15px; height:15px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+          </svg>
+          Left &amp; Right Side Calibration &amp; Trim
+        </span>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <button id="btn-toggle-retract" type="button" class="trim-btn" onclick="toggleAutoRetractMode()" style="padding:4px 8px; font-size:10px; background:#10b981; color:#fff;">
+            Auto-Retract: ON
+          </button>
+          <button type="button" class="trim-btn" onclick="requestCalibrationSync()" style="padding:4px 8px; font-size:10px; color:#38bdf8;">
+            Fetch Offsets
+          </button>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div style="background:rgba(15,23,42,0.6); padding:8px 10px; border-radius:10px; border:1px solid rgba(255,255,255,0.08);">
+          <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; margin-bottom:4px;">
+            <span>Left Side Trim:</span>
+            <span id="side-trim-lbl-l" style="color:#f59e0b; font-family:monospace; font-weight:700;">0</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; gap:4px; margin-top:6px;">
+            <button type="button" class="trim-btn" style="flex:1;" onclick="nudgeSideTrimDelta('L', -5)">-5</button>
+            <button type="button" class="trim-btn" style="flex:1;" onclick="nudgeSideTrimDelta('L', -1)">-1</button>
+            <button type="button" class="trim-btn" style="flex:1;" onclick="nudgeSideTrimDelta('L', 1)">+1</button>
+            <button type="button" class="trim-btn" style="flex:1;" onclick="nudgeSideTrimDelta('L', 5)">+5</button>
+          </div>
+        </div>
+
+        <div style="background:rgba(15,23,42,0.6); padding:8px 10px; border-radius:10px; border:1px solid rgba(255,255,255,0.08);">
+          <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; margin-bottom:4px;">
+            <span>Right Side Trim:</span>
+            <span id="side-trim-lbl-r" style="color:#f59e0b; font-family:monospace; font-weight:700;">0</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; gap:4px; margin-top:6px;">
+            <button type="button" class="trim-btn" style="flex:1;" onclick="nudgeSideTrimDelta('R', -5)">-5</button>
+            <button type="button" class="trim-btn" style="flex:1;" onclick="nudgeSideTrimDelta('R', -1)">-1</button>
+            <button type="button" class="trim-btn" style="flex:1;" onclick="nudgeSideTrimDelta('R', 1)">+1</button>
+            <button type="button" class="trim-btn" style="flex:1;" onclick="nudgeSideTrimDelta('R', 5)">+5</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:2px;">
+        <button id="save-cal-btn" type="button" class="touch-btn" onclick="saveCalibrationToNVS()" style="padding:10px; border-radius:8px; background:#10b981; color:white; font-size:11px; font-weight:700; border:none; cursor:pointer; flex-direction:row; gap:8px;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+            <polyline points="17 21 17 13 7 13 7 21"></polyline>
+            <polyline points="7 3 7 8 15 8"></polyline>
+          </svg>
+          <span id="save-cal-text">Save Calibration to Flash (NVS)</span>
+        </button>
+        <button type="button" class="touch-btn" onclick="alignNeutralPose()" style="padding:10px; border-radius:8px; background:#475569; color:white; font-size:11px; font-weight:700; border:none; cursor:pointer; flex-direction:row; gap:8px;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="22" y1="12" x2="18" y2="12"></line>
+            <line x1="6" y1="12" x2="2" y2="12"></line>
+            <line x1="12" y1="6" x2="12" y2="2"></line>
+            <line x1="12" y1="22" x2="12" y2="18"></line>
+          </svg>
+          <span>Align Neutral (90 deg)</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Multi-Servo Actuators List & Dynamic Adding -->
+    <div class="glass-panel" style="border-radius:16px; padding:12px; display:flex; flex-direction:column; gap:10px; border-color:rgba(56,189,248,0.4);">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:6px;">
+        <span style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:#38bdf8; display:flex; align-items:center; gap:6px; white-space:nowrap;">
+          <svg style="width:15px; height:15px; flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          Active Servo Controllers (<span id="active-servo-badge">0</span>)
+        </span>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <button type="button" onclick="openAddServoDialog()" style="background:#059669; border:none; border-radius:8px; padding:4px 8px; color:white; font-size:10px; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:4px; white-space:nowrap;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            <span>Add Servo</span>
+          </button>
+          <button type="button" onclick="requestServosSync()" style="background:none; border:none; color:#38bdf8; font-size:10px; font-weight:600; cursor:pointer;">Sync</button>
+        </div>
+      </div>
+
+      <div id="servo-list-container" style="display:flex; flex-direction:column; gap:8px;">
+        <div style="font-size:11px; color:rgba(255,255,255,0.4); font-style:italic;">No active servo controllers. Click "+ Add Servo" above.</div>
+      </div>
+    </div>
+
+    <!-- Direct Motion & Master Angle Slider Controls -->
+    <div class="glass-panel" style="border-radius:16px; padding:12px; display:flex; flex-direction:column; gap:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; color:#38bdf8; display:flex; align-items:center; gap:6px;">
+          <svg style="width:15px; height:15px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 19 21 12 17 5 21 12 2"></polygon>
+          </svg>
+          Quick Presets &amp; Direct Actions
+        </span>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span id="master-ang-val" style="font-size:11px; font-family:monospace; font-weight:700; color:#38bdf8; background:rgba(56,189,248,0.15); padding:2px 8px; border-radius:9999px; border:1px solid rgba(56,189,248,0.3);">Angle: 0&deg;</span>
+          <button type="button" class="touch-btn" onclick="setMasterAnglePreset(0)" style="padding:5px 8px; border-radius:8px; background:#ef4444; color:white; font-size:10px; font-weight:700; border:none; flex-direction:row; gap:4px; white-space:nowrap;">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"></rect></svg>
+            <span>CLOSE (0&deg;)</span>
+          </button>
+        </div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:4px; background:rgba(15,23,42,0.5); padding:8px 10px; border-radius:10px; border:1px solid rgba(255,255,255,0.08);">
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:10px; color:#94a3b8;">
+          <span>0&deg; (Closed)</span>
+          <span style="color:#f8fafc; font-weight:600;">Master Sweep Control</span>
+          <span>180&deg; (Full Open)</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <input type="range" id="master-angle-slider" min="0" max="180" value="0" oninput="onMasterSliderChanged(this.value)">
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(5, 1fr); gap:4px;">
+        <button type="button" class="touch-btn" onclick="setMasterAnglePreset(0)" style="padding:10px 2px; font-size:11px;">0&deg;</button>
+        <button type="button" class="touch-btn" onclick="setMasterAnglePreset(45)" style="padding:10px 2px; font-size:11px;">45&deg;</button>
+        <button type="button" class="touch-btn" onclick="setMasterAnglePreset(90)" style="padding:10px 2px; font-size:11px;">90&deg;</button>
+        <button type="button" class="touch-btn" onclick="setMasterAnglePreset(135)" style="padding:10px 2px; font-size:11px;">135&deg;</button>
+        <button type="button" class="touch-btn" onclick="setMasterAnglePreset(180)" style="padding:10px 2px; font-size:11px; background:#0284c7; border-color:#38bdf8;">180&deg;</button>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px;">
+        <button type="button" class="trim-btn" onclick="sendCommand('nudge -10')">-10&deg;</button>
+        <button type="button" class="trim-btn" onclick="sendCommand('nudge -2')">-2&deg;</button>
+        <button type="button" class="trim-btn" onclick="sendCommand('nudge +2')">+2&deg;</button>
+        <button type="button" class="trim-btn" onclick="sendCommand('nudge +10')">+10&deg;</button>
+      </div>
+    </div>
+
+    <!-- Diagnostic Terminal Log -->
+    <div class="glass-panel" style="border-radius:16px; padding:12px; height:180px; display:flex; flex-direction:column;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:6px; font-size:11px; color:rgba(255,255,255,0.6);">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-weight:700;">Diagnostic Terminal</span>
+          <span id="ble-counters" style="font-family:monospace; font-size:10px; color:#38bdf8; font-weight:bold;">RX: 0 | TX: 0</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button type="button" onclick="exportTerminalLogs()" style="background:none; border:none; color:#38bdf8; font-size:11px; cursor:pointer; font-weight:600; display:flex; align-items:center; gap:3px;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span>Export</span>
+          </button>
+          <button type="button" onclick="clearLogs()" style="background:none; border:none; color:rgba(255,255,255,0.5); font-size:11px; cursor:pointer; display:flex; align-items:center; gap:3px;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+            <span>Clear</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="terminal" style="flex:1; overflow-y:auto; padding-top:6px; font-family:monospace; font-size:10px; color:rgba(255,255,255,0.8); display:flex; flex-direction:column; gap:4px;">
+        <div style="color:rgba(255,255,255,0.4); font-style:italic;">Subsystems ready for commands.</div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- RENAME BLUETOOTH DEVICE MODAL -->
+  <div id="ble-rename-modal" class="modal-backdrop">
+    <form class="modal-dialog no-scrollbar" onsubmit="submitBleRename(event)">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.12); padding-bottom:10px;">
+        <span style="font-size:13px; font-weight:700; color:#38bdf8; display:flex; align-items:center; gap:6px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m6.5 6.5 11 11L12 23V1l5.5 5.5-11 11"></path>
+          </svg>
+          Rename Bluetooth Device
+        </span>
+        <button type="button" onclick="closeBleRenameModal()" style="background:none; border:none; color:rgba(255,255,255,0.6); cursor:pointer;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+
+      <div style="margin-top:6px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
+          <label class="modal-label" for="ble-rename-input" style="margin-bottom:0;">BLE Advertising Name (1-24 ASCII chars):</label>
+          <span id="ble-rename-count" style="font-size:9px; font-family:monospace; color:#38bdf8;">0 / 24</span>
+        </div>
+        <input type="text" id="ble-rename-input" class="modal-input" maxlength="24" placeholder="e.g. S3Zero-Rover" oninput="onBleRenameInputChange()">
+        <p style="font-size:10px; color:rgba(255,255,255,0.55); margin-top:8px; line-height:1.4;">
+          Saves permanently to the ESP32-S3 flash and is advertised immediately.
+          If a phone or PC still shows the old name, remove the device in that device&rsquo;s Bluetooth settings and pair again.
+        </p>
+        <button type="button" onclick="forgetBlePairings()" class="trim-btn" style="margin-top:8px; padding:6px 10px; font-size:10px; background:#7f1d1d;">
+          Forget all stored Bluetooth pairings
+        </button>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; gap:8px; margin-top:12px; border-top:1px solid rgba(255,255,255,0.1); padding-top:10px;">
+        <button type="button" onclick="resetBleNameDefault()" class="trim-btn" style="padding:8px 12px; font-size:10px; background:#334155;">
+          Reset Default
+        </button>
+        <div style="display:flex; gap:6px;">
+          <button type="button" onclick="closeBleRenameModal()" class="trim-btn" style="padding:8px 12px; font-size:10px; background:#475569;">
+            Cancel
+          </button>
+          <button type="submit" class="trim-btn" style="padding:8px 14px; font-size:10px; background:#10b981; color:#000; font-weight:700;">
+            Save Name
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <!-- ADD / EDIT DC MOTOR MODAL -->
+  <div id="motor-edit-modal" class="modal-backdrop">
+    <div class="modal-dialog no-scrollbar">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.12); padding-bottom:10px;">
+        <span id="modal-motor-header" style="font-size:13px; font-weight:700; color:#34d399; display:flex; align-items:center; gap:6px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="M9 12h6"></path><path d="M12 9v6"></path></svg>
+          Configure DC Motor Driver
+        </span>
+        <button type="button" onclick="closeAddMotorDialog()" style="background:none; border:none; color:rgba(255,255,255,0.6); cursor:pointer;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+
+      <input type="hidden" id="edit-mtr-id" value="-1">
+      <div style="margin-top:6px;">
+        <label class="modal-label">Motor Label:</label>
+        <input type="text" id="edit-mtr-name" class="modal-input" maxlength="23" placeholder="e.g. DriveLeft or MainMotor">
+      </div>
+
+      <div style="margin-top:8px;">
+        <label class="modal-label">Driver Wiring Type:</label>
+        <select id="edit-mtr-mode" class="modal-input" onchange="onMotorModeChanged()">
+          <option value="2pin">2-Pin PWM (IN1 + IN2) - DRV8833 / MX1508 / L9110S / L298N (ENA jumper)</option>
+          <option value="3pin">3-Pin (IN1 + IN2 + PWM) - L298N / TB6612FNG</option>
+          <option value="dirpwm">2-Pin DIR + PWM - Cytron / Pololu</option>
+        </select>
+        <div id="edit-mtr-mode-hint" style="font-size:10px; color:#94a3b8; margin-top:4px;"></div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
+        <div id="edit-mtr-in1-wrap">
+          <label id="edit-mtr-in1-lbl" class="modal-label">IN1 GPIO (PWM):</label>
+          <select id="edit-mtr-in1" class="modal-input" onchange="onMotorPinChanged()"></select>
+        </div>
+        <div id="edit-mtr-in2-wrap">
+          <label id="edit-mtr-in2-lbl" class="modal-label">IN2 GPIO (PWM):</label>
+          <select id="edit-mtr-in2" class="modal-input" onchange="onMotorPinChanged()"></select>
+        </div>
+        <div id="edit-mtr-pwm-wrap" style="display:none;">
+          <label class="modal-label">PWM / ENA GPIO:</label>
+          <select id="edit-mtr-pwm" class="modal-input" onchange="onMotorPinChanged()"></select>
+        </div>
+        <div>
+          <label class="modal-label">Direction Polarity:</label>
+          <select id="edit-mtr-inv" class="modal-input">
+            <option value="0">Normal</option>
+            <option value="1">Inverted (Swap FWD/REV)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px; border-top:1px solid rgba(255,255,255,0.1); padding-top:10px;">
+        <button type="button" onclick="closeAddMotorDialog()" class="trim-btn" style="padding:8px 12px; font-size:10px; background:#475569;">
+          Cancel
+        </button>
+        <button type="button" onclick="saveMotorModalSubmit()" class="trim-btn" style="padding:8px 14px; font-size:10px; background:#10b981; color:#000; font-weight:700;">
+          Save Motor
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RENAME DC MOTOR MODAL -->
+  <div id="motor-rename-modal" class="modal-backdrop">
+    <form class="modal-dialog no-scrollbar" onsubmit="submitMotorRename(event)">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.12); padding-bottom:10px;">
+        <span style="font-size:13px; font-weight:700; color:#34d399; display:flex; align-items:center; gap:6px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+          </svg>
+          Rename DC Motor
+        </span>
+        <button type="button" onclick="closeRenameMotorDialog()" style="background:none; border:none; color:rgba(255,255,255,0.6); cursor:pointer;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+
+      <input type="hidden" id="rename-mtr-id" value="-1">
+      <div style="margin-top:6px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
+          <label class="modal-label" for="rename-mtr-input" style="margin-bottom:0;">Motor Name (1-23 chars):</label>
+          <span id="rename-mtr-count" style="font-size:9px; font-family:monospace; color:#34d399;">0 / 23</span>
+        </div>
+        <input type="text" id="rename-mtr-input" class="modal-input" maxlength="23" placeholder="e.g. LeftWheel" oninput="onMotorRenameInputChange()">
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px; border-top:1px solid rgba(255,255,255,0.1); padding-top:10px;">
+        <button type="button" onclick="closeRenameMotorDialog()" class="trim-btn" style="padding:8px 12px; font-size:10px; background:#475569;">
+          Cancel
+        </button>
+        <button type="submit" class="trim-btn" style="padding:8px 14px; font-size:10px; background:#10b981; color:#000; font-weight:700;">
+          Save Name
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ADD / EDIT SERVO MODAL -->
+  <div id="servo-edit-modal" class="modal-backdrop">
+    <div class="modal-dialog no-scrollbar">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.12); padding-bottom:10px;">
+        <span id="modal-servo-header" style="font-size:13px; font-weight:700; color:#38bdf8; display:flex; align-items:center; gap:6px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          Configure Servo Controller
+        </span>
+        <button type="button" onclick="closeAddServoDialog()" style="background:none; border:none; color:rgba(255,255,255,0.6); cursor:pointer; font-size:16px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+
+      <input type="hidden" id="edit-srv-id" value="-1">
+      <div style="margin-top:6px;">
+        <label class="modal-label">Servo Label:</label>
+        <input type="text" id="edit-srv-name" class="modal-input" placeholder="e.g. LeftClaw or WristPitch">
+      </div>
+
+      <div style="margin-top:8px;">
+        <label class="modal-label">Servo Type:</label>
+        <select id="edit-srv-type" class="modal-input" onchange="onServoTypeChanged()">
+          <option value="pos">Standard 180&deg; (positional)</option>
+          <option value="cont">360&deg; Continuous rotation</option>
+        </select>
+        <div id="edit-srv-type-hint" style="font-size:10px; color:#94a3b8; margin-top:4px;"></div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
+        <div>
+          <label class="modal-label">GPIO Pin (PWM) - only safe pins listed:</label>
+          <select id="edit-srv-gpio" class="modal-input"></select>
+        </div>
+        <div>
+          <label class="modal-label">Side Grouping:</label>
+          <select id="edit-srv-side" class="modal-input">
+            <option value="C">Center / Both</option>
+            <option value="L">Left Side</option>
+            <option value="R">Right Side</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-top:8px;">
+        <div id="edit-srv-min-wrap">
+          <label class="modal-label">Min Angle:</label>
+          <input type="number" id="edit-srv-min" class="modal-input" min="0" max="180" value="0">
+        </div>
+        <div id="edit-srv-max-wrap">
+          <label class="modal-label">Max Angle:</label>
+          <input type="number" id="edit-srv-max" class="modal-input" min="0" max="180" value="135">
+        </div>
+        <div>
+          <label class="modal-label">Direction:</label>
+          <select id="edit-srv-inv" class="modal-input">
+            <option value="0">Normal</option>
+            <option value="1">Inverted</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="edit-srv-trim-box" style="margin-top:8px; display:none;">
+        <label id="edit-srv-trim-label" class="modal-label">Trim Offset (-45..+45):</label>
+        <input type="number" id="edit-srv-trim" class="modal-input" min="-45" max="45" value="0">
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px; border-top:1px solid rgba(255,255,255,0.1); padding-top:10px;">
+        <button type="button" onclick="closeAddServoDialog()" class="trim-btn" style="padding:8px 12px; font-size:10px; background:#475569;">
+          Cancel
+        </button>
+        <button type="button" onclick="saveServoModalSubmit()" class="trim-btn" style="padding:8px 14px; font-size:10px; background:#10b981; color:#000; font-weight:700;">
+          Save Servo
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GPIO MAP MODAL -->
+  <div id="pin-map-modal" class="modal-backdrop">
+    <div class="modal-dialog no-scrollbar" style="max-width:540px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.12); padding-bottom:10px;">
+        <span style="font-size:13px; font-weight:700; color:#38bdf8;">GPIO Map &amp; Reprogramming</span>
+        <button type="button" onclick="closePinMapModal()" style="background:none; border:none; color:rgba(255,255,255,0.6); cursor:pointer; font-size:16px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div id="pin-map-source" style="font-size:10px; color:#94a3b8;"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" onclick="closePinMapModal(); openAddMotorDialog();" class="trim-btn" style="padding:8px 12px; font-size:11px; background:#059669; font-weight:700;">+ Add DC Motor</button>
+        <button type="button" onclick="closePinMapModal(); openAddServoDialog();" class="trim-btn" style="padding:8px 12px; font-size:11px; background:#0284c7; font-weight:700;">+ Add Servo</button>
+        <button id="pin-map-joy-btn" type="button" onclick="pinMapEditJoy()" class="trim-btn" style="padding:8px 12px; font-size:11px; background:#7c3aed; font-weight:700;">+ Add PS2 Joystick</button>
+        <button type="button" onclick="openPinMapModal()" class="trim-btn" style="padding:8px 12px; font-size:11px; background:#334155;">Refresh</button>
+      </div>
+      <span class="modal-sec-title" style="margin-top:4px;">Usable pins (ESP32-S3 / ESP32-S3-Zero)</span>
+      <div id="pin-map-list" class="pin-list"></div>
+      <details style="margin-top:6px;">
+        <summary style="font-size:10px; color:#f59e0b; cursor:pointer; font-weight:700;">Blocked pins (never offered - reserved by chip/board)</summary>
+        <div id="pin-map-blocked" class="pin-bad-list"></div>
+      </details>
+      <div style="font-size:10px; color:#94a3b8; line-height:1.4;">
+        Power for sensors is not a GPIO: wire joystick VCC to <strong>3V3</strong> (never 5V on ADC pins) and GND to <strong>GND</strong>. Motor driver logic/motor power uses your driver&rsquo;s external power supply + shared GND.
+      </div>
+    </div>
+  </div>
+
+  <!-- PS2 JOYSTICK MODAL -->
+  <div id="hw-config-modal" class="modal-backdrop">
+    <div class="modal-dialog no-scrollbar" style="max-width:500px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.12); padding-bottom:10px;">
+        <span id="hw-title" style="font-size:13px; font-weight:700; color:#38bdf8;">PS2 Joystick</span>
+        <button type="button" onclick="closeHardwareModal()" style="background:none; border:none; color:rgba(255,255,255,0.6); cursor:pointer; font-size:16px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <span id="hw-link-usb" class="link-chip link-off">USB mouse: unknown</span>
+        <span id="hw-link-ble" class="link-chip link-off">Bluetooth mouse: unknown</span>
+        <span id="hw-link-joy" class="link-chip link-off">Joystick: unknown</span>
+      </div>
+
+      <div>
+        <span class="modal-sec-title">1. Pins (VCC&rarr;3V3 and GND are fixed, not mappable)</span>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div>
+            <label class="modal-label">VRX - left/right (ADC)</label>
+            <select id="hw-in-vrx" class="modal-input" onchange="onJoyPinChanged()"></select>
+          </div>
+          <div>
+            <label class="modal-label">VRY - up/down (ADC)</label>
+            <select id="hw-in-vry" class="modal-input" onchange="onJoyPinChanged()"></select>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
+          <div>
+            <label class="modal-label">SW - stick click</label>
+            <select id="hw-in-sw" class="modal-input" onchange="onJoyPinChanged()"></select>
+          </div>
+          <div>
+            <label class="modal-label">K1</label>
+            <select id="hw-in-k1" class="modal-input" onchange="onJoyPinChanged()"></select>
+          </div>
+          <div>
+            <label class="modal-label">K2</label>
+            <select id="hw-in-k2" class="modal-input" onchange="onJoyPinChanged()"></select>
+          </div>
+          <div>
+            <label class="modal-label">K3</label>
+            <select id="hw-in-k3" class="modal-input" onchange="onJoyPinChanged()"></select>
+          </div>
+          <div>
+            <label class="modal-label">K4</label>
+            <select id="hw-in-k4" class="modal-input" onchange="onJoyPinChanged()"></select>
+          </div>
+        </div>
+        <button type="button" onclick="fillClassicJoyPins()" class="trim-btn" style="margin-top:6px; padding:5px 10px; font-size:10px; background:#334155;">Fill classic pin set</button>
+      </div>
+
+      <div>
+        <span class="modal-sec-title">2. Stick behaviour</span>
+        <label class="joy-check"><input type="checkbox" id="hw-en"> Joystick enabled</label>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:4px;">
+          <div>
+            <label class="modal-label">Send mouse to:</label>
+            <select id="hw-out" class="modal-input">
+              <option value="2">Bluetooth + USB cable</option>
+              <option value="0">Bluetooth only</option>
+              <option value="1">USB cable only (native USB port)</option>
+            </select>
+          </div>
+          <div>
+            <label class="modal-label">Buttons are pressed when pin is:</label>
+            <select id="hw-bl" class="modal-input">
+              <option value="0">LOW (to GND) - most modules</option>
+              <option value="1">HIGH (to 3V3)</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex; gap:14px; flex-wrap:wrap; margin-top:6px;">
+          <label class="joy-check"><input type="checkbox" id="hw-invx"> Invert X (left/right)</label>
+          <label class="joy-check"><input type="checkbox" id="hw-invy"> Invert Y (up/down)</label>
+          <label class="joy-check"><input type="checkbox" id="hw-swap"> Swap X &amp; Y</label>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
+          <div>
+            <label class="modal-label">Dead zone: <strong id="hw-dz-val"></strong></label>
+            <input type="range" id="hw-dz" min="0" max="40" step="1" oninput="updateJoySliderLabels()" style="width:100%;">
+          </div>
+          <div>
+            <label class="modal-label">Cursor speed: <strong id="hw-spd-val"></strong></label>
+            <input type="range" id="hw-spd" min="1" max="30" step="1" oninput="updateJoySliderLabels()" style="width:100%;">
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
+          <div>
+            <label class="modal-label">X axis controls:</label>
+            <select id="hw-ax" class="modal-input" onchange="onJoyAxisChanged('ax')"></select>
+            <select id="hw-ax-target" class="modal-input" style="margin-top:4px; display:none;"></select>
+          </div>
+          <div>
+            <label class="modal-label">Y axis controls:</label>
+            <select id="hw-ay" class="modal-input" onchange="onJoyAxisChanged('ay')"></select>
+            <select id="hw-ay-target" class="modal-input" style="margin-top:4px; display:none;"></select>
+          </div>
+        </div>
+        <button type="button" onclick="recenterJoystick()" class="trim-btn" style="margin-top:6px; padding:5px 10px; font-size:10px; background:#334155;">Re-centre stick now</button>
+      </div>
+
+      <div>
+        <span class="modal-sec-title">3. What each button does</span>
+        <div class="joy-act-row">
+          <span class="joy-act-name">SW (click)</span>
+          <select id="hw-act-sw" class="modal-input" onchange="onJoyActionChanged('sw')"></select>
+          <input type="text" id="hw-cmd-sw" class="modal-input" maxlength="34" placeholder="e.g. mtr 0 80  or  nudge +10" style="display:none; grid-column:1 / -1;">
+        </div>
+        <div class="joy-act-row">
+          <span class="joy-act-name">K1</span>
+          <select id="hw-act-k1" class="modal-input" onchange="onJoyActionChanged('k1')"></select>
+          <input type="text" id="hw-cmd-k1" class="modal-input" maxlength="34" placeholder="e.g. mtr 0 80  or  nudge +10" style="display:none; grid-column:1 / -1;">
+        </div>
+        <div class="joy-act-row">
+          <span class="joy-act-name">K2</span>
+          <select id="hw-act-k2" class="modal-input" onchange="onJoyActionChanged('k2')"></select>
+          <input type="text" id="hw-cmd-k2" class="modal-input" maxlength="34" placeholder="e.g. mtr 0 -80  or  srv 0 90" style="display:none; grid-column:1 / -1;">
+        </div>
+        <div class="joy-act-row">
+          <span class="joy-act-name">K3</span>
+          <select id="hw-act-k3" class="modal-input" onchange="onJoyActionChanged('k3')"></select>
+          <input type="text" id="hw-cmd-k3" class="modal-input" maxlength="34" placeholder="e.g. mtr_stop  or  nudge -10" style="display:none; grid-column:1 / -1;">
+        </div>
+        <div class="joy-act-row">
+          <span class="joy-act-name">K4</span>
+          <select id="hw-act-k4" class="modal-input" onchange="onJoyActionChanged('k4')"></select>
+          <input type="text" id="hw-cmd-k4" class="modal-input" maxlength="34" placeholder="e.g. mtr 0 0  or  0" style="display:none; grid-column:1 / -1;">
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; gap:8px; margin-top:6px; border-top:1px solid rgba(255,255,255,0.1); padding-top:10px; flex-wrap:wrap;">
+        <button id="hw-remove-btn" type="button" onclick="removeJoystick()" class="trim-btn" style="padding:8px 12px; font-size:10px; background:#dc2626;">
+          Remove Joystick
+        </button>
+        <div style="display:flex; gap:6px;">
+          <button type="button" onclick="closeHardwareModal()" class="trim-btn" style="padding:8px 12px; font-size:10px; background:#475569;">
+            Cancel
+          </button>
+          <button type="button" onclick="saveAllHardwareConfig()" class="trim-btn" style="padding:8px 14px; font-size:10px; background:#10b981; color:#000; font-weight:700;">
+            Apply &amp; Save
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer style="margin-top:8px;">
+    <form onsubmit="handleSendCustom(event)" style="display:flex; gap:8px;">
+      <input type="text" id="cmd-input" placeholder="Type command (e.g. status, mtr 0 75, mtr_stop, setname S3Zero, getmotors)..." style="flex:1; background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.15); border-radius:12px; padding:8px 12px; font-size:12px; color:white; outline:none;">
+      <button type="submit" class="touch-btn" style="padding:0 16px; border-radius:12px; background:#0284c7; color:white; font-size:12px; font-weight:600; border:none; cursor:pointer; flex-direction:row; gap:6px;">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+        <span>Send</span>
+      </button>
+    </form>
+  </footer>
+
+  <script src="ble.js"></script>
+  <script src="pins.js"></script>
+  <script src="motors.js"></script>
+  <script src="servos.js"></script>
+  <script src="hardware.js"></script>
+  <script src="gamepad.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

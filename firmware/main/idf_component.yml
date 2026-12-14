@@ -1,0 +1,4 @@
+## Managed components, downloaded automatically by "idf.py build"
+dependencies:
+  idf: ">=5.3"
+  espressif/esp_tinyusb: "^1.7.0"
