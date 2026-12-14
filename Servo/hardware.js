@@ -79,7 +79,6 @@ function initHardwareStorage() {
 
 function openJoystickModal(preselectPin) {
   buildJoystickStaticOptions();
-  ensureAxisMotorSelects();
   const draft = JSON.parse(JSON.stringify(hardwareConfig));
   if (preselectPin !== undefined && preselectPin >= 0) {
     const order = isPinAdc(preselectPin) ? ["vrx", "vry", "sw", "k1", "k2", "k3", "k4"] : ["sw", "k1", "k2", "k3", "k4"];
@@ -114,20 +113,6 @@ function buildJoystickStaticOptions() {
   fill("hw-ay", JOY_AXIS_TARGETS);
 }
 
-function ensureAxisMotorSelects() {
-  ["ax", "ay"].forEach(prefix => {
-    const srvSel = document.getElementById(`hw-${prefix}-servo`);
-    if (srvSel && !document.getElementById(`hw-${prefix}-motor`)) {
-      const mtrSel = document.createElement("select");
-      mtrSel.id = `hw-${prefix}-motor`;
-      mtrSel.className = "modal-input";
-      mtrSel.style.marginTop = "4px";
-      mtrSel.style.display = "none";
-      srvSel.parentNode.insertBefore(mtrSel, srvSel.nextSibling);
-    }
-  });
-}
-
 function joySelectedPins() {
   const out = {};
   JOY_ROLES.forEach(r => {
@@ -160,65 +145,85 @@ function onJoyPinChanged() {
 }
 
 function servoTargetOptions() {
-  return servoControllers.filter(s => s.active !== false).map(s => `<option value="${s.id}">Servo: ${escapeHtml(s.name)} (GP${s.gpio})</option>`).join("");
+  if (typeof servoControllers === "undefined" || servoControllers.length === 0) {
+    return '<option value="-1">No active servos</option>';
+  }
+  return servoControllers
+    .filter(s => s.active !== false)
+    .map(s => `<option value="${s.id}">Servo: ${escapeHtml(s.name)} (GP${s.gpio})</option>`)
+    .join("");
 }
 
 function motorTargetOptions() {
   if (typeof motorControllers === "undefined" || motorControllers.length === 0) {
     return '<option value="-1">No active DC motors</option>';
   }
-  return motorControllers.filter(m => m.active !== false).map(m => `<option value="${m.id}">DC Motor: ${escapeHtml(m.name)}</option>`).join("");
+  return motorControllers
+    .filter(m => m.active !== false)
+    .map(m => `<option value="${m.id}">DC Motor: ${escapeHtml(m.name)}</option>`)
+    .join("");
+}
+
+function getAxisSubSelect(prefix) {
+  return document.getElementById(`hw-${prefix}-target`) || document.getElementById(`hw-${prefix}-servo`);
 }
 
 function setAxisUI(prefix, value) {
   const sel = document.getElementById(`hw-${prefix}`);
-  const srv = document.getElementById(`hw-${prefix}-servo`);
-  const mtr = document.getElementById(`hw-${prefix}-motor`);
+  const targetSel = getAxisSubSelect(prefix);
   if (!sel) return;
 
-  if (srv) srv.innerHTML = servoTargetOptions();
-  if (mtr) mtr.innerHTML = motorTargetOptions();
-
-  if (typeof value === "string" && value.startsWith("servo:")) {
+  const valStr = String(value || "none");
+  if (valStr.startsWith("servo:")) {
     sel.value = "servo";
-    if (srv) { srv.value = value.substring(6); srv.style.display = ""; }
-    if (mtr) mtr.style.display = "none";
-  } else if (typeof value === "string" && value.startsWith("motor:")) {
+    if (targetSel) {
+      targetSel.innerHTML = servoTargetOptions();
+      targetSel.value = valStr.substring(6);
+      targetSel.style.display = "";
+    }
+  } else if (valStr.startsWith("motor:")) {
     sel.value = "motor";
-    if (mtr) { mtr.value = value.substring(6); mtr.style.display = ""; }
-    if (srv) srv.style.display = "none";
+    if (targetSel) {
+      targetSel.innerHTML = motorTargetOptions();
+      targetSel.value = valStr.substring(6);
+      targetSel.style.display = "";
+    }
   } else {
-    sel.value = value || "none";
-    if (srv) srv.style.display = "none";
-    if (mtr) mtr.style.display = "none";
+    sel.value = valStr;
+    if (targetSel) targetSel.style.display = "none";
   }
 }
 
 function readAxisUI(prefix) {
   const sel = document.getElementById(`hw-${prefix}`);
-  const srv = document.getElementById(`hw-${prefix}-servo`);
-  const mtr = document.getElementById(`hw-${prefix}-motor`);
+  const targetSel = getAxisSubSelect(prefix);
   if (!sel) return "none";
 
   if (sel.value === "servo") {
-    if (!srv || !srv.value || srv.value === "-1") return "none";
-    return `servo:${srv.value}`;
+    if (!targetSel || !targetSel.value || targetSel.value === "-1") return "none";
+    return `servo:${targetSel.value}`;
   }
   if (sel.value === "motor") {
-    if (!mtr || !mtr.value || mtr.value === "-1") return "none";
-    return `motor:${mtr.value}`;
+    if (!targetSel || !targetSel.value || targetSel.value === "-1") return "none";
+    return `motor:${targetSel.value}`;
   }
   return sel.value;
 }
 
 function onJoyAxisChanged(prefix) {
   const sel = document.getElementById(`hw-${prefix}`);
-  const srv = document.getElementById(`hw-${prefix}-servo`);
-  const mtr = document.getElementById(`hw-${prefix}-motor`);
-  if (!sel) return;
+  const targetSel = getAxisSubSelect(prefix);
+  if (!sel || !targetSel) return;
 
-  if (srv) srv.style.display = sel.value === "servo" ? "" : "none";
-  if (mtr) mtr.style.display = sel.value === "motor" ? "" : "none";
+  if (sel.value === "servo") {
+    targetSel.innerHTML = servoTargetOptions();
+    targetSel.style.display = "";
+  } else if (sel.value === "motor") {
+    targetSel.innerHTML = motorTargetOptions();
+    targetSel.style.display = "";
+  } else {
+    targetSel.style.display = "none";
+  }
 }
 
 function setActionUI(btn, action) {

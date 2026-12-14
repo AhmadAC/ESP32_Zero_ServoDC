@@ -1,23 +1,23 @@
-name: Build YD-ESP32-S3 Servo Firmware
+name: Build ESP32-S3-Zero Servo DC Firmware
 
 on:
   push:
-    branches: [ "Speaker", "main", "master" ]
+    branches: [ "**" ]
   pull_request:
-    branches: [ "Speaker", "main", "master" ]
+    branches: [ "**" ]
   workflow_dispatch:
 
 jobs:
   build:
     name: Compile ESP-IDF Firmware
     runs-on: ubuntu-latest
-    container: espressif/idf:release-v5.2
+    container: espressif/idf:release-v5.3
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
-          submodules: 'recursive'
+          submodules: false
 
       - name: Build Firmware
         shell: bash
@@ -29,37 +29,38 @@ jobs:
           git config --global --add safe.directory "*"
 
           # 3. Create clean output directory for compiled binaries
-          mkdir -p build_out
+          OUTPUT_DIR="$(pwd)/build_out"
+          mkdir -p "${OUTPUT_DIR}"
 
-          echo "=========================================="
-          echo "Building YD-ESP32-S3 Servo & Audio Project"
-          echo "=========================================="
+          echo "=================================================="
+          echo "Building ESP32-S3-Zero Servo & DC Motor Controller"
+          echo "=================================================="
 
           # 4. Set target to ESP32-S3
           idf.py set-target esp32s3
 
-          # 5. Build project (compiles app, embeds WAV, and links I2S/Servo drivers)
+          # 5. Build project
           idf.py build
 
           # 6. Copy bootloader and partition table
-          cp "build/bootloader/bootloader.bin" "build_out/" 2>/dev/null || true
-          cp "build/partition_table/partition-table.bin" "build_out/partition-table.bin" 2>/dev/null || true
-          cp "build/partition_table/partition-table.bin" "build_out/partitions.bin" 2>/dev/null || true
+          cp "build/bootloader/bootloader.bin" "${OUTPUT_DIR}/" 2>/dev/null || true
+          cp "build/partition_table/partition-table.bin" "${OUTPUT_DIR}/partition-table.bin" 2>/dev/null || true
+          cp "build/partition_table/partition-table.bin" "${OUTPUT_DIR}/partitions.bin" 2>/dev/null || true
 
           # 7. Locate and copy the compiled app binary
           app_bin=$(find build -maxdepth 1 -name "*.bin" ! -name "bootloader.bin" ! -name "partition-table.bin" ! -name "partitions.bin" -exec basename {} \;)
 
           if [ -z "$app_bin" ]; then
-              app_bin="esp32s3_servo_server.bin"
+              app_bin="esp32s3_zero_servo_motor_controller.bin"
           fi
 
-          cp "build/${app_bin}" "build_out/" 2>/dev/null || true
+          cp "build/${app_bin}" "${OUTPUT_DIR}/" 2>/dev/null || true
 
-          # 8. Generate a Web Flasher manifest.json for WebSerial flashing
+          # 8. Generate WebSerial flasher manifest.json
           echo "Generating Web Flasher manifest.json..."
-          cat <<EOF > build_out/manifest.json
+          cat <<EOF > "${OUTPUT_DIR}/manifest.json"
           {
-            "name": "YD-ESP32-S3 Servo & Audio Controller",
+            "name": "ESP32-S3-Zero Servo & DC Motor Controller",
             "version": "1.0.0",
             "builds": [
               {
@@ -77,5 +78,5 @@ jobs:
       - name: Upload Firmware Binaries
         uses: actions/upload-artifact@v4
         with:
-          name: yd_esp32_s3_servo_binaries
+          name: esp32_s3_zero_servo_dc_binaries
           path: build_out/

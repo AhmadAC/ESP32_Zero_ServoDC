@@ -1,87 +1,121 @@
 Notes:
-Works really well
-can reprogram gpios and ble server name with html
+Fully functional for ESP32-S3-Zero (ESP32-S3FH4R2 mini board).
+Reprogram servo channels, DC motor driver channels, joystick pins, and BLE name via the HTML BLE app.
 
 ================================================================================
-          YD-ESP32-S3 MULTI-SERVO & HARDWARE PINOUT SPECIFICATION
+     ESP32-S3-ZERO MULTI-SERVO, DC MOTOR & HARDWARE PINOUT SPECIFICATION
 ================================================================================
 
-1. SERVO MOTOR WIRING & HARDWARE CHANNELS:
+1. ESP32-S3-ZERO PIN AVAILABILITY & BOARD RESTRICTIONS:
 --------------------------------------------------------------------------------
-Default Actuator:  GPIO 4 (MainClaw) | 50Hz LEDC Hardware PWM
-Dynamic Capacity:  Up to 8 concurrent servo motors on independent GPIO channels
-Side Grouping:     Each servo can be assigned to Side 'C' (Center), 'L' (Left),
-                   or 'R' (Right) for coordinated group movement and trimming.
-Trim Range:        Mechanical calibration offset of -45 to +45 degrees per servo,
-                   persistently stored in NVS Flash.
-Permissible Pins:  Any valid output GPIO (0-18, 21, 33-48). Pins 19/20 and 22-32
-                   are protected for USB-Serial-JTAG and Quad/Octal SPI Flash/PSRAM.
+Usable GPIO Pins:     GPIO 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+                      16, 17, 18, 21, 38, 39, 40, 41, 42, 47, 48.
+                      (GPIO 47 and 48 are exposed on the bottom solder pads).
+ADC1 Analog Pins:     GPIO 1, 2, 4, 5, 6, 7, 8, 9, 10 (channels 0..9).
+Protected/Blocked:    GPIO 0      : BOOT button / Strapping pin
+                      GPIO 3      : Strapping pin (JTAG source)
+                      GPIO 19, 20 : Native USB D- / D+ (used by TinyUSB mouse)
+                      GPIO 22..25 : Non-existent on ESP32-S3 silicon
+                      GPIO 26..32 : Embedded Quad SPI Flash
+                      GPIO 33..37 : Internal Octal Flash / PSRAM bus
+                      GPIO 43, 44 : UART0 TX / RX (Hardware Serial Console)
+                      GPIO 45, 46 : Strapping pins (VDD_SPI voltage & ROM boot log)
+On-Board RGB LED:     GPIO 21 (WS2812 NeoPixel data pin on ESP32-S3-Zero).
 
 
-2. PS2 JOYSTICK & BUTTON MODULE WIRING:
+2. DC MOTOR DRIVER WIRING & HARDWARE MODES:
 --------------------------------------------------------------------------------
-Function            YD-ESP32-S3 Pin     Configurable    Internal Config
-VRX (X-Axis)        GPIO 1              Yes (ADC1 1-10) ADC1 Channel 0
-VRY (Y-Axis)        GPIO 2              Yes (ADC1 1-10) ADC1 Channel 1
-SW (Push Button)    GPIO 3              Yes             Input with Pull-Up (Auto-Retract)
-K1 (Red Button)     GPIO 5              Yes             Input with Pull-Up (Open Max Angle)
-K2 (Green Button)   GPIO 6              Yes             Input with Pull-Up (Neutral 90 deg)
-K3 (Blue Button)    GPIO 7              Yes             Input with Pull-Up (45 deg)
-K4 (Yellow Button)  GPIO 8              Yes             Input with Pull-Up (Close 0 deg)
+PWM Frequency:        20 kHz LEDC PWM (silent motor operation, no audio coil whine)
+Channel Capacity:     Up to 6 independent DC motor drivers
+Supported Modes:
+  Mode "2pin"   : Dual PWM (IN1 + IN2)
+                  Suitable for: DRV8833, MX1508, L9110S, BTS7960, L298N (ENA jumpered)
+                  Wiring: IN1 -> PWM GPIO, IN2 -> PWM GPIO
+                  Forward: IN1=PWM, IN2=0 | Reverse: IN1=0, IN2=PWM | Stop: IN1=0, IN2=0
+
+  Mode "3pin"   : Direction inputs + PWM Speed Enable (IN1 + IN2 + PWM)
+                  Suitable for: L298N (ENA/ENB pin), TB6612FNG
+                  Wiring: IN1 -> Digital GPIO, IN2 -> Digital GPIO, PWM -> LEDC PWM GPIO
+                  Forward: IN1=1, IN2=0, PWM=speed | Reverse: IN1=0, IN2=1, PWM=speed
+
+  Mode "dirpwm" : Direction level + PWM Speed (DIR + PWM)
+                  Suitable for: Cytron MD10C, MD13S, Pololu high-power drivers
+                  Wiring: IN1 (DIR) -> Digital GPIO, PWM -> LEDC PWM GPIO
+                  Forward: DIR=0, PWM=speed | Reverse: DIR=1, PWM=speed | Stop: PWM=0
 
 
-3. TEXT COMMAND REFERENCE (BLE, USB-SERIAL, WEBSERVER & REPL):
+3. SERVO MOTOR WIRING & CHANNELS:
 --------------------------------------------------------------------------------
-Multi-Servo Management:
-  getservos                                    : Output all active servo configurations
-  srv_add <gpio> <C|L|R> <min> <max> <inv> <name> : Add new servo slot (0-7)
-  srv_del <id>                                 : Remove servo slot and release GPIO
-  srv_cfg <id> <gpio> <C|L|R> <min> <max> <trim> <inv> <name> : Update configuration
-  srv <id> <angle>                             : Move specific servo by ID
-  srv_side <L|R|C> <angle>                     : Move all servos assigned to side
+PWM Frequency:        50 Hz LEDC Hardware PWM (LEDC Timer 0)
+Pulse Range:          500 us (0 deg) to 2500 us (180 deg)
+Capacity:             Up to 8 concurrent servo motors (shared 8 LEDC PWM channels)
+Supported Types:
+  - Standard Positional Servos (0 to 180 deg)
+  - Continuous Rotation 360 Servos ("c~" name prefix, 90 = STOP, 0..180 = SPEED)
+Grouping & Trim:      Side 'C' (Center), 'L' (Left), 'R' (Right)
+                      Mechanical trim offset: -45 to +45 deg per servo slot
+
+
+4. PS2 JOYSTICK & BUTTON BREAKOUT WIRING:
+--------------------------------------------------------------------------------
+Function              ESP32-S3-Zero Default  Configurable     Requirements
+VRX (X-Axis)          GPIO 1                 Yes              Must use ADC1 (GPIO 1-10)
+VRY (Y-Axis)          GPIO 2                 Yes              Must use ADC1 (GPIO 1-10)
+SW (Stick Button)     GPIO 9                 Yes              Digital Input (Internal Pull-Up)
+K1 (Key 1)            GPIO 5                 Yes              Digital Input (Internal Pull-Up)
+K2 (Key 2)            GPIO 6                 Yes              Digital Input (Internal Pull-Up)
+K3 (Key 3)            GPIO 7                 Yes              Digital Input (Internal Pull-Up)
+K4 (Key 4)            GPIO 8                 Yes              Digital Input (Internal Pull-Up)
+
+Axis Control Targets:
+  - Mouse Pointer (X/Y movement)
+  - Scroll Wheel (Vertical / Horizontal)
+  - Servo Motor Integration (drive servo slot 0-7)
+  - DC Motor Direct Drive (drive motor speed slot 0-5 from -100% to +100%)
+
+
+5. COMPLETE TEXT COMMAND REFERENCE (BLE UART, REPL & SERIAL CONSOLE):
+--------------------------------------------------------------------------------
+DC Motor Driver Management:
+  getmotors                                     : Query all active DC motor drivers
+  mtr_add <mode> <in1> <in2> <pwm> <inv> <name> : Create a motor slot (mode: 2pin|3pin|dirpwm)
+  mtr_cfg <id> <mode> <in1> <in2> <pwm> <inv> <name> : Update motor pins and mode
+  mtr_name <id> <name>                          : Rename motor slot (persists to flash)
+  mtr_del <id>                                  : Remove motor and release GPIO pins
+  mtr <id> <-100..100>                          : Set motor speed (neg=REV, 0=STOP, pos=FWD)
+  mtr_stop                                      : Immediately stop all DC motors
+
+Servo Motor Management:
+  getservos                                     : Query all active servo configurations
+  srv_add <gpio> <C|L|R> <min> <max> <inv> <name> : Add servo slot
+  srv_del <id>                                 : Remove servo slot and release GPIO pin
+  srv_cfg <id> <gpio> <C|L|R> <min> <max> <trim> <inv> <name> : Update servo configuration
+  srv <id> <angle>                             : Set servo angle (or speed for continuous)
+  srv_side <L|R|C> <angle>                     : Set angle for side group
   srv_trim <id> <trim>                         : Set individual trim (-45 to +45)
-  side_trim <L|R> <trim>                       : Set side trim directly
-  side_trim_nudge <L|R> <delta>                : Nudge side trim by +/- delta
-  srv_cal_save                                 : Commit all trims & configs to NVS
-  srv_reset                                    : Restore factory single-servo default
+  side_trim_nudge <L|R> <delta>                : Nudge side trim offset
+  srv_cal_save                                 : Immediately commit all trims and configs to NVS
+  srv_reset                                    : Reset servos to single default slot
 
-Master Motion:
-  <0-180>                                      : Move all active servos to angle
-  nudge <+/-deg>                               : Increment/decrement all active servos
-  autoretract <on|off|toggle>                  : Toggle hold-to-open retract mode
-  status                                       : Output current servo and BLE status
+Master Motion & Retract:
+  <0-180>                                      : Set master angle for all positional servos
+  nudge <+/-deg>                               : Increment/decrement all positional servos
+  autoretract <on|off|toggle>                  : Toggle auto-retract to 0 deg when stick rests
+  status                                       : Output operational status and links
 
-Hardware GPIO Remapping:
-  gethw                                        : Query hardware peripheral pins
-  setpins joy <vrx> <vry> <sw> <k1> <k2> <k3> <k4> : Remap joystick & button pins
+Hardware Pin & Subsystem Remapping:
+  getpins                                      : Query safe, ADC, and blocked GPIO list
+  gethw                                        : Query current joystick pin mapping
+  setpins joy <vrx> <vry> <sw> <k1> <k2> <k3> <k4> : Remap joystick & button pins (-1 = unused)
+  joycfg en=<0|1> invx=<0|1> invy=<0|1> swap=<0|1> bl=<0|1> out=<0|1|2> dz=<pct> spd=<1-30>
+  joyaxis x|y <mouse_x|mouse_y|wheel_v|wheel_h|servo:N|motor:N|none>
+  joyact sw|k1|k2|k3|k4 <ACTION|cmd:COMMAND>   : Map button click to mouse action or command
+  joycal                                       : Re-center joystick ADC reference
 
-
-4. ESP-NOW (WATCH "Servo" APP):
---------------------------------------------------------------------------------
-  The board answers the watch automatically (no pairing): the watch broadcasts a
-  DISCOVER packet while hopping Wi-Fi channels; the SoftAP sits on channel 1, so
-  ESP-NOW does too. After that the watch sends ~10 CMD packets/s (angle + GPIO) and
-  the board returns STATUS (angle, GPIO) every 500 ms. Packet = 8 bytes, magic 'WS'.
-  The watch controls a servo slot named "Watch" (0-180 deg). When the watch picks
-  another GPIO the slot is re-pinned (and saved to NVS), or the watch takes over the
-  slot that already uses that pin. Refused pins (USB 19/20, flash 22-32, joystick/
-  button pins) are reported back to the watch. Source: main/espnow_servo.cpp.
-
-5. HTTP REST API ENDPOINTS:
---------------------------------------------------------------------------------
-  GET /set?angle=<0-180>                       : Move all active servos
-  GET /get                                     : JSON status (angle, autoretract, count)
-  GET /autoretract?val=<0|1>                   : Enable or disable auto-retract
-  GET /api/servos                              : JSON array of all active servo slots
-  GET /api/servo/add?gpio=&side=&min=&max=&inv=&name=
-  GET /api/servo/remove?id=
-  GET /api/servo/update?id=&gpio=&side=&min=&max=&trim=&inv=&name=
-  GET /api/servo/set?id=<id|all>&angle=
-  GET /api/servo/side?side=<L|R|C>&angle=
-  GET /api/servo/side_trim?side=<L|R>&delta=&trim=
-  GET /api/servo/save                          : Commit trims to NVS
-  GET /api/servo/reset                         : Reset servo config to defaults
-  GET /api/hw/get                              : JSON map of joystick GPIOs
-  GET /api/hw/pins?type=joystick&...           : Remap joystick GPIOs
-  GET /api/cmd?c=<command>                     : Execute any text console command
+Bluetooth & System:
+  getname                                      : Query active BLE advertising name
+  setname <name>                               : Rename BLE device immediately (1-24 ASCII chars)
+  clearbonds                                   : Delete all stored Bluetooth bonding keys
+  help                                         : Print command summary
+  reboot                                       : Save configuration to NVS and restart ESP32-S3
 ================================================================================

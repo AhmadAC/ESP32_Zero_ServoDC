@@ -1,7 +1,7 @@
 let motorControllers = [];
 let pendingMotorSpeedCommands = {};
 let motorThrottleTimer = null;
-const MOTOR_DEADBAND = 3; // Slider values within +/-3% snap to 0 (STOP)
+const MOTOR_DEADBAND = 3;
 
 function saveMotorsToStorage() {
   try {
@@ -247,7 +247,6 @@ function requestMotorsSync() {
 }
 
 function handleReceivedMotorTelemetry(line) {
-  // Format: "MTR:id,active,mode,in1,in2,pwm,inv,speed,name"
   const payload = line.substring(4).trim();
   const parts = payload.split(",");
   if (parts.length >= 9) {
@@ -473,6 +472,19 @@ function closeAddMotorDialog() {
 function openRenameMotorDialog(id) {
   const m = motorControllers.find(item => item.id === id);
   if (!m) return;
+
+  const modal = document.getElementById("motor-rename-modal");
+  const idInp = document.getElementById("rename-mtr-id");
+  const nameInp = document.getElementById("rename-mtr-input");
+  if (modal && idInp && nameInp) {
+    idInp.value = String(id);
+    nameInp.value = m.name;
+    onMotorRenameInputChange();
+    modal.style.display = "flex";
+    setTimeout(() => { nameInp.focus(); nameInp.select(); }, 50);
+    return;
+  }
+
   const newName = prompt(`Rename motor "${m.name}" (1-23 ASCII chars):`, m.name);
   if (newName === null) return;
   const clean = newName.replace(/[^\x20-\x7E]/g, "").trim().slice(0, 23);
@@ -485,6 +497,40 @@ function openRenameMotorDialog(id) {
   renderMotorControllersList();
   sendCommand(`mtr_name ${id} ${clean}`);
   showToast(`Renamed to "${clean}"`, "success");
+}
+
+function closeRenameMotorDialog() {
+  const modal = document.getElementById("motor-rename-modal");
+  if (modal) modal.style.display = "none";
+}
+
+function onMotorRenameInputChange() {
+  const inp = document.getElementById("rename-mtr-input");
+  const cnt = document.getElementById("rename-mtr-count");
+  if (inp && cnt) {
+    cnt.innerText = `${inp.value.length} / 23`;
+  }
+}
+
+async function submitMotorRename(e) {
+  if (e) e.preventDefault();
+  const id = parseInt(document.getElementById("rename-mtr-id")?.value || "-1", 10);
+  const nameInp = document.getElementById("rename-mtr-input");
+  if (id < 0 || !nameInp) return;
+
+  const clean = nameInp.value.replace(/[^\x20-\x7E]/g, "").replace(/,/g, " ").trim().slice(0, 23);
+  if (!clean) {
+    showToast("Enter a valid motor name (1-23 ASCII chars)", "warn");
+    return;
+  }
+
+  const m = motorControllers.find(item => item.id === id);
+  if (m) m.name = clean;
+  saveMotorsToStorage();
+  renderMotorControllersList();
+  closeRenameMotorDialog();
+  await sendCommand(`mtr_name ${id} ${clean}`);
+  showToast(`Motor renamed to "${clean}"`, "success");
 }
 
 async function saveMotorModalSubmit() {

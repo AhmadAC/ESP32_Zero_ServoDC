@@ -1,10 +1,10 @@
-name: Build YD-ESP32-S3 Servo Firmware
+name: Build ESP32-S3-Zero servo dc Firmware
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "**" ]
   pull_request:
-    branches: [ "main", "master" ]
+    branches: [ "**" ]
   workflow_dispatch:
 
 jobs:
