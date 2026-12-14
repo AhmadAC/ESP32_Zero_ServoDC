@@ -32,7 +32,7 @@ static void console_print_str(const char *str)
     size_t len = strlen(str);
     if (len == 0) return;
     uart_write_bytes(UART_NUM_0, str, len);
-    usb_serial_jtag_write_bytes(str, len, 0);
+    usb_serial_jtag_write_bytes(str, len, pdMS_TO_TICKS(5));
 }
 
 static void console_reply(void *ctx, const char *line)
@@ -56,9 +56,11 @@ static void console_task(void *arg)
     uart_cfg.source_clk = UART_SCLK_DEFAULT;
 
     uart_param_config(UART_NUM_0, &uart_cfg);
-    uart_driver_install(UART_NUM_0, 512, 512, 0, NULL, 0);
+    uart_driver_install(UART_NUM_0, 1024, 1024, 0, NULL, 0);
 
     usb_serial_jtag_driver_config_t usbjtag_cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
+    usbjtag_cfg.tx_buffer_size = 2048;
+    usbjtag_cfg.rx_buffer_size = 1024;
     usb_serial_jtag_driver_install(&usbjtag_cfg);
 
     vTaskDelay(pdMS_TO_TICKS(300));
@@ -66,6 +68,7 @@ static void console_task(void *arg)
 
     char line[128];
     size_t n = 0;
+    bool last_was_cr = false;
 
     for (;;) {
         uint8_t ch = 0;
@@ -79,23 +82,53 @@ static void console_task(void *arg)
 
         if (has_char) {
             if (ch == 0x03) {
+                // Ctrl+C (Interrupt): stop all DC motors and reset current input line
                 n = 0;
-                console_print_str("\r\n[Cleared]\r\n> ");
+                last_was_cr = false;
+                motor_stop_all();
+                console_print_str("\r\n^C [Interrupted - All Motors Stopped]\r\n> ");
+            } else if (ch == 0x04) {
+                // Ctrl+D (Soft Reboot): stop motors, save config, report status without dropping USB COM
+                n = 0;
+                last_was_cr = false;
+                motor_stop_all();
+                store_save_all_now();
+                console_print_str("\r\n^D [Soft Reboot - Config Saved, Motors Stopped]\r\n");
+                cmd_post("status", console_reply, NULL);
+                vTaskDelay(pdMS_TO_TICKS(40));
+                console_print_str("> ");
+            } else if (ch == 0x02) {
+                // Ctrl+B: print ready banner
+                n = 0;
+                last_was_cr = false;
+                console_print_str("\r\nESP32-S3-Zero Motor & Servo Controller Ready.\r\nType 'help' for commands.\r\n> ");
             } else if (ch == '\r' || ch == '\n') {
+                if (ch == '\n' && last_was_cr) {
+                    last_was_cr = false;
+                    continue;
+                }
+                last_was_cr = (ch == '\r');
                 console_print_str("\r\n");
                 if (n > 0) {
                     line[n] = 0;
                     cmd_post(line, console_reply, NULL);
                     n = 0;
+                    vTaskDelay(pdMS_TO_TICKS(40));
                 }
                 console_print_str("> ");
-            } else if ((ch == 0x08 || ch == 0x7F) && n > 0) {
-                n--;
-                console_print_str("\b \b");
-            } else if (ch >= 0x20 && ch < 0x7F && n < sizeof(line) - 1) {
-                line[n++] = (char)ch;
-                char echo[2] = {(char)ch, 0};
-                console_print_str(echo);
+            } else if (ch == 0x08 || ch == 0x7F) {
+                last_was_cr = false;
+                if (n > 0) {
+                    n--;
+                    console_print_str("\b \b");
+                }
+            } else if (ch >= 0x20 && ch < 0x7F) {
+                last_was_cr = false;
+                if (n < sizeof(line) - 1) {
+                    line[n++] = (char)ch;
+                    char echo[2] = {(char)ch, 0};
+                    console_print_str(echo);
+                }
             }
         } else {
             vTaskDelay(pdMS_TO_TICKS(15));
