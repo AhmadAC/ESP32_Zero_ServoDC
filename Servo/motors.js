@@ -438,8 +438,9 @@ function openAddMotorDialog(preferredPin) {
   document.getElementById("edit-mtr-mode").value = "2pin";
   document.getElementById("edit-mtr-inv").value = "0";
 
-  const p1 = (typeof preferredPin === "number" && preferredPin >= 0) ? preferredPin : firstFreePin(5, false);
-  const p2 = firstFreePin(p1 === 5 ? 6 : undefined, false);
+  // Default to user's hardware setup: IN1 on GPIO 9, IN2 on GPIO 10
+  const p1 = (typeof preferredPin === "number" && preferredPin >= 0) ? preferredPin : firstFreePin(9, false);
+  const p2 = firstFreePin(p1 === 9 ? 10 : undefined, false);
 
   refreshMotorPinSelects(-1, p1, p2, -1);
   onMotorModeChanged();

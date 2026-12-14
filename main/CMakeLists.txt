@@ -1,15 +1,15 @@
 idf_component_register(
     SRCS
         "main.cpp"
-        "servo_controller.cpp"
-        "command_processor.cpp"
-        "wifi_manager.cpp"
-        "console_serial.cpp"
-        "web_server.cpp"
-        "ble_server.cpp"
-        "joystick.cpp"
-        "espnow_servo.cpp"
+        "gpio_map.c"
+        "store.c"
+        "servo.c"
+        "motor.c"
+        "joystick.c"
+        "hid_mouse.c"
+        "ble_link.c"
+        "cmd.c"
+        "espnow_servo.c"
     INCLUDE_DIRS "."
-    REQUIRES esp_http_server esp_wifi esp_netif nvs_flash driver esp_timer lwip bt esp_adc
-    EMBED_FILES "web_ui.html"
+    REQUIRES nvs_flash driver esp_adc esp_timer bt esp_wifi esp_netif esp_event
 )

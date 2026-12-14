@@ -1,23 +1,20 @@
 CONFIG_IDF_TARGET="esp32s3"
 
-# ESP32-S3-Zero (ESP32-S3FH4R2) has 4MB Quad SPI Flash
+# ESP32-S3-Zero (ESP32-S3FH4R2) has 4MB Flash
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
 
-# Console configuration:
-# UART0 (GPIO 43/44) is the hardware serial console.
-# The single USB-C port on the ESP32-S3-Zero (GPIO 19/20) is driven by TinyUSB as a native HID mouse.
-# To re-flash if the native USB port is busy with HID: hold the BOOT button, tap RESET, then release BOOT.
+# Hardware UART0 Console on GPIO 43/44
 CONFIG_ESP_CONSOLE_UART_DEFAULT=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 
-# FreeRTOS 1000Hz tick rate for 10ms HID updates and responsive PWM modulation
+# FreeRTOS 1000Hz tick rate
 CONFIG_FREERTOS_HZ=1000
 
 # Compiler optimization for size (-Os)
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y
 
-# Bluetooth Low Energy (NimBLE Stack)
+# Bluetooth LE (NimBLE)
 CONFIG_BT_ENABLED=y
 CONFIG_BT_BLUEDROID_ENABLED=n
 CONFIG_BT_NIMBLE_ENABLED=y
@@ -25,10 +22,13 @@ CONFIG_BT_NIMBLE_MAX_CONNECTIONS=3
 CONFIG_BT_NIMBLE_NVS_PERSIST=y
 CONFIG_BT_NIMBLE_SECURITY_ENABLE=y
 
-# USB Device: TinyUSB HID Mouse
+# Software Coexistence: Runs Wi-Fi (ESP-NOW) and BLE concurrently
+CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y
+
+# Native USB Device: TinyUSB HID Mouse
 CONFIG_TINYUSB_HID_COUNT=1
 CONFIG_TINYUSB_CDC_ENABLED=n
 CONFIG_TINYUSB_MSC_ENABLED=n
 
-# Partition table: large single app partition for NimBLE + TinyUSB + NVS
+# Partition table: room for Wi-Fi + NimBLE + TinyUSB
 CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y

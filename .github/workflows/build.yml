@@ -39,7 +39,7 @@ jobs:
           # 4. Set target to ESP32-S3
           idf.py set-target esp32s3
 
-          # 5. Build project
+          # 5. Build project from root
           idf.py build
 
           # 6. Copy bootloader and partition table

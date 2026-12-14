@@ -1,51 +1,93 @@
-#include "esp_system.h"
+// ESP32-S3-Zero Servo + DC Motor + PS2 Joystick Controller
+//  - Web App (BLE UART): Real-time DC Motor & Servo control, GPIO re-mapping, naming
+//  - Watch Integration (ESP-NOW): Direct watch-to-board control over 2.4GHz
+//  - Joystick Mouse: USB & BLE HID mouse simulation
+//  - Serial REPL: UART0 console
+
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "esp_log.h"
-#include "nvs_flash.h"
-#include "servo_controller.h"
-#include "joystick.h"
-#include "ble_server.h"
-#include "wifi_manager.h"
-#include "web_server.h"
-#include "console_serial.h"
-#include "command_processor.h"
+
+extern "C" {
+#include "ble_link.h"
+#include "cmd.h"
 #include "espnow_servo.h"
+#include "gpio_map.h"
+#include "hid_mouse.h"
+#include "joystick.h"
+#include "motor.h"
+#include "servo.h"
+#include "store.h"
+}
 
-static const char *TAG = "APP_MAIN";
+static const char *TAG = "MAIN";
 
-extern "C" void app_main(void) {
-    ESP_LOGI(TAG, "Booting ESP32-S3 Multi-Servo & Joystick Controller...");
+static void console_reply(void *ctx, const char *line)
+{
+    (void)ctx;
+    printf("%s\n", line);
+}
 
-    // 1. Flash Storage (NVS)
-    esp_err_t ret = nvs_flash_init();
-    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        ret = nvs_flash_init();
+static void console_task(void *arg)
+{
+    (void)arg;
+    int fd = fileno(stdin);
+    int fl = fcntl(fd, F_GETFL, 0);
+    if (fl >= 0) fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+
+    char line[128];
+    size_t n = 0;
+    printf("\nType 'help' for commands.\n> ");
+    fflush(stdout);
+
+    for (;;) {
+        char ch;
+        int len = read(fd, &ch, 1);
+        if (len == 1) {
+            if (ch == '\r' || ch == '\n') {
+                printf("\n");
+                if (n) {
+                    line[n] = 0;
+                    cmd_post(line, console_reply, NULL);
+                    n = 0;
+                }
+                printf("> ");
+                fflush(stdout);
+            } else if ((ch == 0x08 || ch == 0x7F) && n > 0) {
+                n--;
+                printf("\b \b");
+                fflush(stdout);
+            } else if (ch >= 0x20 && ch < 0x7F && n < sizeof(line) - 1) {
+                line[n++] = ch;
+                putchar(ch);
+                fflush(stdout);
+            }
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(20));
+        }
     }
-    ESP_ERROR_CHECK(ret);
+}
 
-    // 2. Servo Actuators (LEDC PWM Multi-Channel Subsystem)
-    servo_controller_init();
+extern "C" void app_main(void)
+{
+    store_init();
+    gpiomap_init();
 
-    // 3. Command Processor Subsystem
-    command_processor_init();
+    char name[BLE_NAME_MAX + 1];
+    store_get_name(name, sizeof(name));
 
-    // 4. Wi-Fi Soft-AP & Captive DNS (UDP 53)
-    wifi_manager_init();
+    servo_init();
+    motor_init();
+    hid_init(name);       // USB HID Mouse on native USB port
+    cmd_init();
+    joy_init();
+    ble_link_init(name);  // BLE UART & HID Mouse
+    espnow_servo_init();  // ESP-NOW link for Watch
 
-    // 4b. ESP-NOW receiver for the watch Servo app (rides on the SoftAP channel)
-    espnow_servo_init();
-
-    // 5. PS2 Analog Joystick & Hardware Button Subsystem
-    joystick_init();
-
-    // 6. HTTP Web Server & REST API
-    web_server_init();
-
-    // 7. Bluetooth Low Energy NUS Engine
-    ble_server_init(command_on_ble_received);
-
-    // 8. Serial Console (UART0 & Native USB-Serial-JTAG REPL)
-    console_serial_init();
-
-    ESP_LOGI(TAG, "Servo controller and joystick subsystems ready.");
+    xTaskCreate(console_task, "console", 4096, NULL, 2, NULL);
+    ESP_LOGI(TAG, "System ready: BLE, ESP-NOW Watch, Motors, and Servos online.");
 }
