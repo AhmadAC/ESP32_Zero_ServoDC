@@ -29,6 +29,10 @@ void servo_nudge(int delta);
 void servo_set_side(char side, int angle);         // side L/R (+ centre servos) or 'C' = all
 void servo_side_trim_nudge(char side, int delta);
 
+// Slot and GPIO lookup queries (used by ESP-NOW and CLI)
+int servo_find_by_gpio(int gpio);                  // returns slot id (0..7) or -1
+int servo_get_gpio(int id);                        // returns GPIO or -1
+
 // 0 = off, 1 = on, 2 = toggle. Returns the new state.
 bool servo_autoretract_op(int op);
 bool servo_autoretract(void);

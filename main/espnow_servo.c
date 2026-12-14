@@ -80,6 +80,9 @@ static void send_status(void)
 {
     if (!s_have_peer) return;
 
+    int cur_gpio = (s_ctrl_id >= 0) ? servo_get_gpio(s_ctrl_id) : 0;
+    if (cur_gpio < 0) cur_gpio = 0;
+
     servo_packet_t p;
     memset(&p, 0, sizeof(p));
     p.magic[0] = 'W';
@@ -87,7 +90,7 @@ static void send_status(void)
     p.type = PKT_STATUS;
     p.seq = s_status_seq++;
     p.angle = (uint8_t)servo_master();
-    p.gpio = (s_ctrl_id >= 0) ? 4 : 0;
+    p.gpio = (uint8_t)cur_gpio;
     p.flags = s_gpio_rejected ? STATUS_GPIO_REJECTED : 0;
     p.channel = 1;
 
@@ -102,14 +105,23 @@ static bool apply_gpio(int gpio)
         return false;
     }
 
-    char err[64];
-    if (s_ctrl_id >= 0) {
-        if (!servo_cfg(s_ctrl_id, gpio, 'C', 0, 180, 0, false, WATCH_SLOT_NAME, err, sizeof(err))) {
-            return false;
-        }
+    // 1. If a servo slot is already active on this GPIO (e.g. slot 0 on GPIO 4), control it!
+    int existing = servo_find_by_gpio(gpio);
+    if (existing >= 0) {
+        s_ctrl_id = existing;
         return true;
     }
 
+    char err[64];
+    // 2. If we already control a slot, move it to the newly requested GPIO
+    if (s_ctrl_id >= 0) {
+        if (servo_cfg(s_ctrl_id, gpio, 'C', 0, 180, 0, false, WATCH_SLOT_NAME, err, sizeof(err))) {
+            return true;
+        }
+        return false;
+    }
+
+    // 3. Otherwise, create a new slot for the watch
     int id = -1;
     if (servo_add(gpio, 'C', 0, 180, false, WATCH_SLOT_NAME, &id, err, sizeof(err))) {
         s_ctrl_id = id;
@@ -124,11 +136,19 @@ static void handle_cmd(const rx_item_t *it)
     adopt_peer(it->mac);
 
     bool changed = false;
-    if (p->gpio > 0 && (int)p->gpio != s_rejected_gpio) {
-        bool ok = apply_gpio(p->gpio);
-        s_rejected_gpio = ok ? -1 : (int)p->gpio;
-        s_gpio_rejected = !ok;
-        changed = true;
+    if (p->gpio > 0) {
+        int cur_gpio = (s_ctrl_id >= 0) ? servo_get_gpio(s_ctrl_id) : -1;
+        if (cur_gpio != (int)p->gpio) {
+            if ((int)p->gpio != s_rejected_gpio) {
+                bool ok = apply_gpio(p->gpio);
+                s_rejected_gpio = ok ? -1 : (int)p->gpio;
+                s_gpio_rejected = !ok;
+                changed = true;
+            }
+        } else {
+            s_gpio_rejected = false;
+            s_rejected_gpio = -1;
+        }
     }
 
     if (p->flags & CMD_ANGLE_VALID) {

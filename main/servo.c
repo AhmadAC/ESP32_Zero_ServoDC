@@ -218,6 +218,31 @@ void servo_init(void)
     ESP_LOGI(TAG, "servo manager ready");
 }
 
+int servo_find_by_gpio(int gpio)
+{
+    int found = -1;
+    LOCK();
+    for (int i = 0; i < SERVO_MAX; i++) {
+        if (s_srv[i].active && s_srv[i].gpio == gpio) {
+            found = i;
+            break;
+        }
+    }
+    UNLOCK();
+    return found;
+}
+
+int servo_get_gpio(int id)
+{
+    int g = -1;
+    LOCK();
+    if (id >= 0 && id < SERVO_MAX && s_srv[id].active) {
+        g = s_srv[id].gpio;
+    }
+    UNLOCK();
+    return g;
+}
+
 // ---- configuration -----------------------------------------------------------
 bool servo_add(int gpio, char side, int mn, int mx, bool inv, const char *name,
                int *out_id, char *err, size_t err_sz)

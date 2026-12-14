@@ -1,6 +1,7 @@
 Notes:
 Fully functional for ESP32-S3-Zero (ESP32-S3FH4R2 mini board).
 Reprogram servo channels, DC motor driver channels, joystick pins, and BLE name via the HTML BLE app.
+ESP-NOW Watch Link is active concurrently on Wi-Fi channel 1 with hardware coexistence.
 
 ================================================================================
      ESP32-S3-ZERO MULTI-SERVO, DC MOTOR & HARDWARE PINOUT SPECIFICATION
@@ -27,6 +28,7 @@ On-Board RGB LED:     GPIO 21 (WS2812 NeoPixel data pin on ESP32-S3-Zero).
 --------------------------------------------------------------------------------
 PWM Frequency:        20 kHz LEDC PWM (silent motor operation, no audio coil whine)
 Channel Capacity:     Up to 6 independent DC motor drivers
+Default Hardware:     IN1 on GPIO 9, IN2 on GPIO 10 (2-Pin PWM Mode)
 Supported Modes:
   Mode "2pin"   : Dual PWM (IN1 + IN2)
                   Suitable for: DRV8833, MX1508, L9110S, BTS7960, L298N (ENA jumpered)
@@ -49,6 +51,7 @@ Supported Modes:
 PWM Frequency:        50 Hz LEDC Hardware PWM (LEDC Timer 0)
 Pulse Range:          500 us (0 deg) to 2500 us (180 deg)
 Capacity:             Up to 8 concurrent servo motors (shared 8 LEDC PWM channels)
+Default Servo:        Slot 0: "MainClaw" on GPIO 4 (Center group)
 Supported Types:
   - Standard Positional Servos (0 to 180 deg)
   - Continuous Rotation 360 Servos ("c~" name prefix, 90 = STOP, 0..180 = SPEED)
@@ -56,7 +59,20 @@ Grouping & Trim:      Side 'C' (Center), 'L' (Left), 'R' (Right)
                       Mechanical trim offset: -45 to +45 deg per servo slot
 
 
-4. PS2 JOYSTICK & BUTTON BREAKOUT WIRING:
+4. ESP-NOW WATCH LINK (ESPWATCH / SMARTWATCH SERVO APP):
+--------------------------------------------------------------------------------
+Wi-Fi Channel:        Channel 1 (SoftAP beacon + ESP-NOW coexistence)
+Protocol:             Packet Header: 'W','S' (Binary packet)
+                      Types: 1 = DISCOVER, 2 = CMD, 3 = STATUS
+                      Flags: 0x01 = CMD_ANGLE_VALID, 0x01 = STATUS_GPIO_REJECTED
+Operation:            The watch broadcasts discovery on channel 1.
+                      The ESP32 adopts the peer address and unicasts status back.
+                      The watch transmits angle/pin commands (~10 Hz).
+                      If the watch requests a pin already in use by an active servo
+                      (such as GPIO 4), it automatically controls that servo.
+
+
+5. PS2 JOYSTICK & BUTTON BREAKOUT WIRING:
 --------------------------------------------------------------------------------
 Function              ESP32-S3-Zero Default  Configurable     Requirements
 VRX (X-Axis)          GPIO 1                 Yes              Must use ADC1 (GPIO 1-10)
@@ -74,7 +90,7 @@ Axis Control Targets:
   - DC Motor Direct Drive (drive motor speed slot 0-5 from -100% to +100%)
 
 
-5. COMPLETE TEXT COMMAND REFERENCE (BLE UART, REPL & SERIAL CONSOLE):
+6. COMPLETE TEXT COMMAND REFERENCE (BLE UART, REPL & SERIAL CONSOLE):
 --------------------------------------------------------------------------------
 DC Motor Driver Management:
   getmotors                                     : Query all active DC motor drivers
