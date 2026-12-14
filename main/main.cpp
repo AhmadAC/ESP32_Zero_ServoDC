@@ -7,9 +7,12 @@
 #include <stdio.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "driver/gpio.h"
 #include "driver/uart.h"
 #include "driver/usb_serial_jtag.h"
+#include "driver/usb_serial_jtag_vfs.h"
 #include "esp_log.h"
 
 extern "C" {
@@ -25,14 +28,25 @@ extern "C" {
 }
 
 static const char *TAG = "MAIN";
+static SemaphoreHandle_t s_con_lock = NULL;
 
 static void console_print_str(const char *str)
 {
     if (!str) return;
     size_t len = strlen(str);
     if (len == 0) return;
+
+    if (s_con_lock) xSemaphoreTake(s_con_lock, portMAX_DELAY);
     uart_write_bytes(UART_NUM_0, str, len);
-    usb_serial_jtag_write_bytes(str, len, pdMS_TO_TICKS(5));
+    if (usb_serial_jtag_is_driver_installed() && usb_serial_jtag_is_connected()) {
+        usb_serial_jtag_write_bytes(str, len, pdMS_TO_TICKS(10));
+    }
+    if (s_con_lock) xSemaphoreGive(s_con_lock);
+}
+
+static void console_print_banner(void)
+{
+    console_print_str("\r\nESP32-S3-Zero Motor & Servo Controller Ready.\r\nType 'help' for commands.\r\n> ");
 }
 
 static void console_reply(void *ctx, const char *line)
@@ -57,30 +71,53 @@ static void console_task(void *arg)
 
     uart_param_config(UART_NUM_0, &uart_cfg);
     uart_driver_install(UART_NUM_0, 1024, 1024, 0, NULL, 0);
+    // Keep unconnected UART0 RX (GPIO 44) pulled high so floating noise cannot flood the REPL.
+    gpio_pullup_en(GPIO_NUM_44);
 
     usb_serial_jtag_driver_config_t usbjtag_cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
     usbjtag_cfg.tx_buffer_size = 2048;
     usbjtag_cfg.rx_buffer_size = 1024;
-    usb_serial_jtag_driver_install(&usbjtag_cfg);
+    if (!usb_serial_jtag_is_driver_installed()) {
+        if (usb_serial_jtag_driver_install(&usbjtag_cfg) == ESP_OK) {
+            // Route stdout/stderr/ESP_LOG through the same interrupt-driven ringbuffer driver.
+            usb_serial_jtag_vfs_use_driver();
+        }
+    } else {
+        usb_serial_jtag_vfs_use_driver();
+    }
 
-    vTaskDelay(pdMS_TO_TICKS(300));
-    console_print_str("\r\nESP32-S3-Zero Motor & Servo Controller Ready.\r\nType 'help' for commands.\r\n> ");
+    vTaskDelay(pdMS_TO_TICKS(250));
+    bool usb_was_connected = usb_serial_jtag_is_connected();
+    console_print_banner();
 
     char line[128];
     size_t n = 0;
     bool last_was_cr = false;
 
     for (;;) {
-        uint8_t ch = 0;
-        bool has_char = false;
-
-        if (usb_serial_jtag_read_bytes(&ch, 1, 0) > 0) {
-            has_char = true;
-        } else if (uart_read_bytes(UART_NUM_0, &ch, 1, 0) > 0) {
-            has_char = true;
+        bool usb_connected = usb_serial_jtag_is_connected();
+        if (usb_connected && !usb_was_connected) {
+            vTaskDelay(pdMS_TO_TICKS(150));
+            n = 0;
+            last_was_cr = false;
+            console_print_banner();
         }
+        usb_was_connected = usb_connected;
 
-        if (has_char) {
+        int burst = 0;
+        while (burst < 64) {
+            uint8_t ch = 0;
+            bool has_char = false;
+
+            if (usb_serial_jtag_is_driver_installed() && usb_serial_jtag_read_bytes(&ch, 1, 0) > 0) {
+                has_char = true;
+            } else if (uart_read_bytes(UART_NUM_0, &ch, 1, 0) > 0) {
+                has_char = true;
+            }
+
+            if (!has_char) break;
+            burst++;
+
             if (ch == 0x03) {
                 // Ctrl+C (Interrupt): stop all DC motors and reset current input line
                 n = 0;
@@ -101,7 +138,7 @@ static void console_task(void *arg)
                 // Ctrl+B: print ready banner
                 n = 0;
                 last_was_cr = false;
-                console_print_str("\r\nESP32-S3-Zero Motor & Servo Controller Ready.\r\nType 'help' for commands.\r\n> ");
+                console_print_banner();
             } else if (ch == '\r' || ch == '\n') {
                 if (ch == '\n' && last_was_cr) {
                     last_was_cr = false;
@@ -130,9 +167,9 @@ static void console_task(void *arg)
                     console_print_str(echo);
                 }
             }
-        } else {
-            vTaskDelay(pdMS_TO_TICKS(15));
         }
+
+        vTaskDelay(burst > 0 ? pdMS_TO_TICKS(2) : pdMS_TO_TICKS(15));
     }
 }
 
@@ -149,9 +186,16 @@ extern "C" void app_main(void)
     hid_init(name);       // BLE HID Mouse (USB-Serial-JTAG kept free for Serial REPL)
     cmd_init();
     joy_init();
+
+    s_con_lock = xSemaphoreCreateMutex();
+    xTaskCreate(console_task, "console", 4096, NULL, 4, NULL);
+
+    // Let USB-Serial-JTAG finish host enumeration cleanly before Wi-Fi/BLE RF calibration.
+    vTaskDelay(pdMS_TO_TICKS(350));
+
     ble_link_init(name);  // BLE UART & HID Mouse
+    vTaskDelay(pdMS_TO_TICKS(150));
     espnow_servo_init();  // ESP-NOW link for Watch
 
-    xTaskCreate(console_task, "console", 4096, NULL, 4, NULL);
     ESP_LOGI(TAG, "System ready: Serial REPL, BLE, ESP-NOW Watch, Motors, and Servos online.");
 }
