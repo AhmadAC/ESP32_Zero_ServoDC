@@ -51,6 +51,19 @@ static TickType_t s_last_status = 0;
 
 static const uint8_t BROADCAST_MAC[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
 
+static int get_active_ctrl_id(void)
+{
+    if (s_ctrl_id >= 0 && servo_get_gpio(s_ctrl_id) >= 0) {
+        return s_ctrl_id;
+    }
+    int s0 = servo_find_by_gpio(4);
+    if (s0 >= 0) {
+        s_ctrl_id = s0;
+        return s0;
+    }
+    return -1;
+}
+
 static bool ensure_peer(const uint8_t *mac)
 {
     if (esp_now_is_peer_exist(mac)) return true;
@@ -80,7 +93,8 @@ static void send_status(void)
 {
     if (!s_have_peer) return;
 
-    int cur_gpio = (s_ctrl_id >= 0) ? servo_get_gpio(s_ctrl_id) : 0;
+    int id = get_active_ctrl_id();
+    int cur_gpio = (id >= 0) ? servo_get_gpio(id) : 0;
     if (cur_gpio < 0) cur_gpio = 0;
 
     servo_packet_t p;
@@ -105,7 +119,7 @@ static bool apply_gpio(int gpio)
         return false;
     }
 
-    // 1. If a servo slot is already active on this GPIO (e.g. slot 0 on GPIO 4), control it!
+    // 1. If a servo slot is already active on this GPIO (e.g. slot 0 on GPIO 4), control it directly
     int existing = servo_find_by_gpio(gpio);
     if (existing >= 0) {
         s_ctrl_id = existing;
@@ -121,7 +135,7 @@ static bool apply_gpio(int gpio)
         return false;
     }
 
-    // 3. Otherwise, create a new slot for the watch
+    // 3. Otherwise, allocate a new slot for the watch
     int id = -1;
     if (servo_add(gpio, 'C', 0, 180, false, WATCH_SLOT_NAME, &id, err, sizeof(err))) {
         s_ctrl_id = id;
@@ -153,8 +167,9 @@ static void handle_cmd(const rx_item_t *it)
 
     if (p->flags & CMD_ANGLE_VALID) {
         int a = p->angle > 180 ? 180 : p->angle;
-        if (s_ctrl_id >= 0) {
-            servo_set(s_ctrl_id, a);
+        int id = get_active_ctrl_id();
+        if (id >= 0) {
+            servo_set(id, a);
         } else {
             servo_set_master(a);
         }

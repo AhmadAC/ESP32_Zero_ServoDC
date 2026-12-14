@@ -21,46 +21,7 @@ function initMotorsStorage() {
   } catch (e) {}
 
   ensureMotorModalDom();
-  hookPinOwnersForMotors();
-  hookBleIncomingForMotors();
   renderMotorControllersList();
-}
-
-function hookPinOwnersForMotors() {
-  if (typeof window.__origGetPinOwners === "undefined" && typeof getPinOwners === "function") {
-    window.__origGetPinOwners = getPinOwners;
-    getPinOwners = function() {
-      const owners = window.__origGetPinOwners();
-      motorControllers.forEach(m => {
-        if (m.active !== false) {
-          if (m.in1 >= 0) owners[m.in1] = { kind: "motor", id: m.id, label: `Motor: ${m.name} (IN1)` };
-          if (m.in2 >= 0) owners[m.in2] = { kind: "motor", id: m.id, label: `Motor: ${m.name} (IN2)` };
-          if (m.pwm >= 0) owners[m.pwm] = { kind: "motor", id: m.id, label: `Motor: ${m.name} (PWM)` };
-        }
-      });
-      return owners;
-    };
-  }
-}
-
-function hookBleIncomingForMotors() {
-  if (typeof window.__origHandleIncomingBleData === "undefined" && typeof handleIncomingBleData === "function") {
-    window.__origHandleIncomingBleData = handleIncomingBleData;
-    window.handleIncomingBleData = function(rawText, sourceTag, rawOrig) {
-      if (rawText) {
-        const lines = String(rawText).replace(/\r/g, "").split("\n");
-        lines.forEach(line => {
-          const trimmed = line.trim();
-          if (trimmed.startsWith("MTR:")) {
-            handleReceivedMotorTelemetry(trimmed);
-          } else if (trimmed.startsWith("MTRDONE")) {
-            finalizeMotorTelemetrySync();
-          }
-        });
-      }
-      window.__origHandleIncomingBleData(rawText, sourceTag, rawOrig);
-    };
-  }
 }
 
 function getNextAvailableMotorId() {
