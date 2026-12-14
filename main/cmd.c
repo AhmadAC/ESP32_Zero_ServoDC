@@ -10,6 +10,8 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "soc/soc.h"
+#include "soc/rtc_cntl_reg.h"
 
 #include "ble_link.h"
 #include "gpio_map.h"
@@ -103,7 +105,7 @@ static void send_help(const rep_t *r)
     replyf(r, "HELP: srv_add GPIO SIDE MIN MAX INV NAME | srv_cfg ID GPIO SIDE MIN MAX TRIM INV NAME | srv_del ID");
     replyf(r, "HELP: mtr_add MODE IN1 IN2 PWM INV NAME | mtr_cfg ID MODE IN1 IN2 PWM INV NAME | mtr_name ID NAME");
     replyf(r, "HELP: mtr_del ID | mtr ID <-100..100> | mtr_stop | getmotors");
-    replyf(r, "HELP: getservos | getpins | gethw | getjoy | status | srv_cal_save | reboot");
+    replyf(r, "HELP: getservos | getpins | gethw | getjoy | status | srv_cal_save | bootloader | reboot");
     replyf(r, "HELP: setpins joy VRX VRY SW K1 K2 K3 K4 (-1 = unused) | joycfg key=val ... | joyaxis x|y TARGET");
     replyf(r, "HELP: joyact sw|k1..k4 ACTION | joycal | getname | setname NAME | clearbonds");
 }
@@ -382,6 +384,13 @@ static void execute(char *line, const rep_t *r)
         replyf(r, "OK:all Bluetooth pairings deleted");
     } else if (!strcmp(c, "help")) {
         send_help(r);
+    } else if (!strcmp(c, "bootloader") || !strcmp(c, "bootrom")) {
+        replyf(r, "OK:entering USB download mode (unplug/replug USB after flashing)");
+        motor_stop_all();
+        store_save_all_now();
+        vTaskDelay(pdMS_TO_TICKS(250));
+        REG_WRITE(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT);
+        esp_restart();
     } else if (!strcmp(c, "reboot")) {
         replyf(r, "OK:rebooting");
         store_save_all_now();
