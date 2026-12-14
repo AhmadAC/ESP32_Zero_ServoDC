@@ -512,6 +512,17 @@ bool motor_del(int id, char *err, size_t err_sz)
     return ok;
 }
 
+int motor_first_active(void)
+{
+    int found = -1;
+    LOCK();
+    for (int i = 0; i < MOTOR_MAX; i++) {
+        if (s_mtr[i].active) { found = i; break; }
+    }
+    UNLOCK();
+    return found;
+}
+
 bool motor_set_speed(int id, int speed)
 {
     bool ok = false;

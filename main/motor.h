@@ -35,6 +35,7 @@ bool motor_cfg(int id, const char *mode_str, int in1, int in2, int pwm, int inv,
 bool motor_rename(int id, const char *name, char *err, size_t err_sz);
 bool motor_del(int id, char *err, size_t err_sz);
 
+int  motor_first_active(void);             // lowest active motor slot, or -1 (used by the ESP-NOW watch link)
 bool motor_set_speed(int id, int speed);   // speed in -100..100 (negative=reverse, 0=stop, positive=forward)
 void motor_stop_all(void);
 void motor_axis(int id, float v);          // v in -1.0..1.0 from joystick axis

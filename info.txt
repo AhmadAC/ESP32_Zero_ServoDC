@@ -63,11 +63,16 @@ Grouping & Trim:      Side 'C' (Center), 'L' (Left), 'R' (Right)
 --------------------------------------------------------------------------------
 Wi-Fi Channel:        Channel 1 (SoftAP beacon + ESP-NOW coexistence)
 Protocol:             Packet Header: 'W','S' (Binary packet)
-                      Types: 1 = DISCOVER, 2 = CMD, 3 = STATUS
+                      Types: 1 = DISCOVER, 2 = CMD, 3 = STATUS, 4 = MOTOR
                       Flags: 0x01 = CMD_ANGLE_VALID, 0x01 = STATUS_GPIO_REJECTED
+                             MOTOR: angle = speed 0..100, flags 0x01 = FWD, 0x02 = REV, none = stop
 Operation:            The watch broadcasts discovery on channel 1.
                       The ESP32 adopts the peer address and unicasts status back.
                       The watch transmits angle/pin commands (~10 Hz).
+                      CMD with gpio = 0 (watch "AUTO") leaves the servo pins alone.
+                      MOTOR drives the first configured DC motor slot (mtr_add); it stops by itself
+                      if no MOTOR packet arrives for 600 ms, and pauses 120 ms when reversing.
+                      STATUS reports the real Wi-Fi channel; the watch follows it.
                       If the watch requests a pin already in use by an active servo
                       (such as GPIO 4), it automatically controls that servo.
 
