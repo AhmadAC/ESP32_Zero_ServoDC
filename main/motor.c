@@ -53,6 +53,7 @@ static int clampi(int v, int lo, int hi)
 
 static const char *mode_to_str(uint8_t mode)
 {
+    if (mode == MOTOR_MODE_2PIN_INV) return "2pin_inv";
     if (mode == MOTOR_MODE_3PIN) return "3pin";
     if (mode == MOTOR_MODE_DIRPWM) return "dirpwm";
     return "2pin";
@@ -62,6 +63,7 @@ static bool parse_mode(const char *s, uint8_t *out)
 {
     if (!s) return false;
     if (!strcmp(s, "2pin")) { *out = MOTOR_MODE_2PIN; return true; }
+    if (!strcmp(s, "2pin_inv") || !strcmp(s, "2pin_low")) { *out = MOTOR_MODE_2PIN_INV; return true; }
     if (!strcmp(s, "3pin")) { *out = MOTOR_MODE_3PIN; return true; }
     if (!strcmp(s, "dirpwm")) { *out = MOTOR_MODE_DIRPWM; return true; }
     return false;
@@ -129,45 +131,78 @@ static void write_motor(int id)
     const motor_cfg_t *m = &s_mtr[id];
     if (!m->active) return;
 
+    bool is_inv_dir = (m->inv & 1) != 0;
+    bool is_active_low = (m->mode == MOTOR_MODE_2PIN_INV) || ((m->inv & 2) != 0);
+
     int spd = clampi(s_speed[id], -100, 100);
-    if (m->inv) spd = -spd;
+    if (is_inv_dir) spd = -spd;
     uint32_t duty = (uint32_t)((abs(spd) * (int)MOTOR_LEDC_MAX_DUTY) / 100);
 
-    if (m->mode == MOTOR_MODE_2PIN) {
-        if (spd > 0) {
-            set_pwm_duty(s_ch_a[id], duty);
-            set_pwm_duty(s_ch_b[id], 0);
-        } else if (spd < 0) {
-            set_pwm_duty(s_ch_a[id], 0);
-            set_pwm_duty(s_ch_b[id], duty);
+    if (m->mode == MOTOR_MODE_2PIN || m->mode == MOTOR_MODE_2PIN_INV) {
+        if (is_active_low) {
+            // Active-LOW PWM: 100% duty (HIGH / 3.3V) is inactive/off, 0% duty (LOW / 0V) is full-on
+            uint32_t active_duty = MOTOR_LEDC_MAX_DUTY - duty;
+            if (spd > 0) {
+                set_pwm_duty(s_ch_a[id], active_duty);
+                set_pwm_duty(s_ch_b[id], MOTOR_LEDC_MAX_DUTY);
+            } else if (spd < 0) {
+                set_pwm_duty(s_ch_a[id], MOTOR_LEDC_MAX_DUTY);
+                set_pwm_duty(s_ch_b[id], active_duty);
+            } else {
+                set_pwm_duty(s_ch_a[id], MOTOR_LEDC_MAX_DUTY);
+                set_pwm_duty(s_ch_b[id], MOTOR_LEDC_MAX_DUTY);
+            }
         } else {
-            set_pwm_duty(s_ch_a[id], 0);
-            set_pwm_duty(s_ch_b[id], 0);
+            // Standard Active-HIGH PWM: 0% duty (LOW / 0V) is off, 100% duty (HIGH / 3.3V) is full-on
+            if (spd > 0) {
+                set_pwm_duty(s_ch_a[id], duty);
+                set_pwm_duty(s_ch_b[id], 0);
+            } else if (spd < 0) {
+                set_pwm_duty(s_ch_a[id], 0);
+                set_pwm_duty(s_ch_b[id], duty);
+            } else {
+                set_pwm_duty(s_ch_a[id], 0);
+                set_pwm_duty(s_ch_b[id], 0);
+            }
         }
     } else if (m->mode == MOTOR_MODE_3PIN) {
         if (spd > 0) {
-            gpio_set_level((gpio_num_t)m->in1, 1);
-            gpio_set_level((gpio_num_t)m->in2, 0);
-            set_pwm_duty(s_ch_a[id], duty);
+            gpio_set_level((gpio_num_t)m->in1, is_active_low ? 0 : 1);
+            gpio_set_level((gpio_num_t)m->in2, is_active_low ? 1 : 0);
+            set_pwm_duty(s_ch_a[id], is_active_low ? (MOTOR_LEDC_MAX_DUTY - duty) : duty);
         } else if (spd < 0) {
-            gpio_set_level((gpio_num_t)m->in1, 0);
-            gpio_set_level((gpio_num_t)m->in2, 1);
-            set_pwm_duty(s_ch_a[id], duty);
+            gpio_set_level((gpio_num_t)m->in1, is_active_low ? 1 : 0);
+            gpio_set_level((gpio_num_t)m->in2, is_active_low ? 0 : 1);
+            set_pwm_duty(s_ch_a[id], is_active_low ? (MOTOR_LEDC_MAX_DUTY - duty) : duty);
         } else {
-            gpio_set_level((gpio_num_t)m->in1, 0);
-            gpio_set_level((gpio_num_t)m->in2, 0);
-            set_pwm_duty(s_ch_a[id], 0);
+            gpio_set_level((gpio_num_t)m->in1, is_active_low ? 1 : 0);
+            gpio_set_level((gpio_num_t)m->in2, is_active_low ? 1 : 0);
+            set_pwm_duty(s_ch_a[id], is_active_low ? MOTOR_LEDC_MAX_DUTY : 0);
         }
     } else { // MOTOR_MODE_DIRPWM
-        if (spd > 0) {
-            gpio_set_level((gpio_num_t)m->in1, 0);
-            set_pwm_duty(s_ch_a[id], duty);
-        } else if (spd < 0) {
-            gpio_set_level((gpio_num_t)m->in1, 1);
-            set_pwm_duty(s_ch_a[id], duty);
+        if (is_active_low) {
+            uint32_t active_duty = MOTOR_LEDC_MAX_DUTY - duty;
+            if (spd > 0) {
+                gpio_set_level((gpio_num_t)m->in1, 0);
+                set_pwm_duty(s_ch_a[id], active_duty);
+            } else if (spd < 0) {
+                gpio_set_level((gpio_num_t)m->in1, 1);
+                set_pwm_duty(s_ch_a[id], active_duty);
+            } else {
+                gpio_set_level((gpio_num_t)m->in1, 0);
+                set_pwm_duty(s_ch_a[id], MOTOR_LEDC_MAX_DUTY);
+            }
         } else {
-            gpio_set_level((gpio_num_t)m->in1, 0);
-            set_pwm_duty(s_ch_a[id], 0);
+            if (spd > 0) {
+                gpio_set_level((gpio_num_t)m->in1, 0);
+                set_pwm_duty(s_ch_a[id], duty);
+            } else if (spd < 0) {
+                gpio_set_level((gpio_num_t)m->in1, 1);
+                set_pwm_duty(s_ch_a[id], duty);
+            } else {
+                gpio_set_level((gpio_num_t)m->in1, 0);
+                set_pwm_duty(s_ch_a[id], 0);
+            }
         }
     }
 }
@@ -177,7 +212,7 @@ static bool validate_pins(int id, uint8_t mode, int in1, int in2, int pwm,
 {
     int u_in2 = in2;
     int u_pwm = pwm;
-    if (mode == MOTOR_MODE_2PIN) {
+    if (mode == MOTOR_MODE_2PIN || mode == MOTOR_MODE_2PIN_INV) {
         u_pwm = -1;
         if (in1 < 0 || u_in2 < 0) {
             snprintf(err, err_sz, "2-pin mode needs both IN1 and IN2 GPIOs");
@@ -230,7 +265,7 @@ static bool attach_motor(int id, char *err, size_t err_sz)
     }
     s_ch_a[id] = (int8_t)ch_a;
 
-    if (m->mode == MOTOR_MODE_2PIN) {
+    if (m->mode == MOTOR_MODE_2PIN || m->mode == MOTOR_MODE_2PIN_INV) {
         int ch_b = gpiomap_alloc_ledc();
         if (ch_b < 0) {
             gpiomap_free_ledc(ch_a);
@@ -321,7 +356,7 @@ static void load(void)
         motor_cfg_t *m = &s_mtr[i];
         m->name[MOTOR_NAME_LEN - 1] = 0;
         if (!m->active) continue;
-        if (m->mode > MOTOR_MODE_DIRPWM) m->mode = MOTOR_MODE_2PIN;
+        if (m->mode > MOTOR_MODE_2PIN_INV) m->mode = MOTOR_MODE_2PIN;
         sanitize_name(m->name, m->name, i);
 
         char err[96];
@@ -359,12 +394,12 @@ void motor_init(void)
     ESP_LOGI(TAG, "DC motor driver ready (20 kHz PWM)");
 }
 
-bool motor_add(const char *mode_str, int in1, int in2, int pwm, bool inv, const char *name,
+bool motor_add(const char *mode_str, int in1, int in2, int pwm, int inv, const char *name,
                int *out_id, char *err, size_t err_sz)
 {
     uint8_t mode = MOTOR_MODE_2PIN;
     if (!parse_mode(mode_str, &mode)) {
-        snprintf(err, err_sz, "unknown motor mode '%s' (use 2pin, 3pin, or dirpwm)", mode_str ? mode_str : "");
+        snprintf(err, err_sz, "unknown motor mode '%s' (use 2pin, 2pin_inv, 3pin, or dirpwm)", mode_str ? mode_str : "");
         return false;
     }
 
@@ -385,7 +420,7 @@ bool motor_add(const char *mode_str, int in1, int in2, int pwm, bool inv, const 
         m->in1 = (int8_t)in1;
         m->in2 = (int8_t)u_in2;
         m->pwm = (int8_t)u_pwm;
-        m->inv = inv ? 1 : 0;
+        m->inv = (uint8_t)inv;
         sanitize_name(m->name, name, id);
         if (attach_motor(id, err, err_sz)) {
             if (out_id) *out_id = id;
@@ -399,7 +434,7 @@ bool motor_add(const char *mode_str, int in1, int in2, int pwm, bool inv, const 
     return ok;
 }
 
-bool motor_cfg(int id, const char *mode_str, int in1, int in2, int pwm, bool inv, const char *name,
+bool motor_cfg(int id, const char *mode_str, int in1, int in2, int pwm, int inv, const char *name,
                char *err, size_t err_sz)
 {
     uint8_t mode = MOTOR_MODE_2PIN;
@@ -423,7 +458,7 @@ bool motor_cfg(int id, const char *mode_str, int in1, int in2, int pwm, bool inv
         s_mtr[id].in1 = (int8_t)in1;
         s_mtr[id].in2 = (int8_t)u_in2;
         s_mtr[id].pwm = (int8_t)u_pwm;
-        s_mtr[id].inv = inv ? 1 : 0;
+        s_mtr[id].inv = (uint8_t)inv;
         sanitize_name(s_mtr[id].name, name, id);
 
         if (attach_motor(id, err, err_sz)) {
@@ -432,7 +467,6 @@ bool motor_cfg(int id, const char *mode_str, int in1, int in2, int pwm, bool inv
             store_request_save();
             ok = true;
         } else {
-            // Roll back on failure so the motor stays functional
             s_mtr[id] = old_cfg;
             char dummy[64];
             attach_motor(id, dummy, sizeof(dummy));

@@ -323,7 +323,8 @@
       <div style="margin-top:8px;">
         <label class="modal-label">Driver Wiring Type:</label>
         <select id="edit-mtr-mode" class="modal-input" onchange="onMotorModeChanged()">
-          <option value="2pin">2-Pin PWM (IN1 + IN2) - DRV8833 / MX1508 / L9110S / L298N (ENA jumper)</option>
+          <option value="2pin_inv" selected>2-Pin PWM Inverted (Active-LOW: L9110S / Opto / Stop=3.3V)</option>
+          <option value="2pin">2-Pin PWM (Active-HIGH: DRV8833 / MX1508 / BTS7960)</option>
           <option value="3pin">3-Pin (IN1 + IN2 + PWM) - L298N / TB6612FNG</option>
           <option value="dirpwm">2-Pin DIR + PWM - Cytron / Pololu</option>
         </select>
@@ -344,10 +345,12 @@
           <select id="edit-mtr-pwm" class="modal-input" onchange="onMotorPinChanged()"></select>
         </div>
         <div>
-          <label class="modal-label">Direction Polarity:</label>
+          <label class="modal-label">Direction &amp; Polarity:</label>
           <select id="edit-mtr-inv" class="modal-input">
-            <option value="0">Normal</option>
-            <option value="1">Inverted (Swap FWD/REV)</option>
+            <option value="2" selected>Active-LOW / Inverted PWM (Stop = 3.3V)</option>
+            <option value="3">Active-LOW + Inverted Direction</option>
+            <option value="0">Normal (Active-HIGH)</option>
+            <option value="1">Inverted Direction (Swap FWD/REV)</option>
           </select>
         </div>
       </div>

@@ -37,7 +37,9 @@ function motorSpeedLabel(speed) {
   return (speed > 0 ? "FWD " : "REV ") + Math.abs(speed) + "%";
 }
 
-function modeBadgeText(mode) {
+function modeBadgeText(mode, inv) {
+  const isLow = (mode === "2pin_inv") || ((inv & 2) !== 0);
+  if (isLow) return "2-PIN (ACTIVE-LOW)";
   if (mode === "3pin") return "3-PIN PWM";
   if (mode === "dirpwm") return "DIR + PWM";
   return "2-PIN PWM";
@@ -60,15 +62,18 @@ function renderMotorControllersList() {
     card.className = "servo-card";
     card.style.borderColor = "rgba(16, 185, 129, 0.35)";
 
+    const isLow = (m.mode === "2pin_inv") || ((m.inv & 2) !== 0);
+    const isSwapped = (m.inv & 1) !== 0;
+
     let pinsDesc = `IN1: GP${m.in1}`;
-    if (m.mode === "2pin") {
+    if (m.mode === "2pin" || m.mode === "2pin_inv") {
       pinsDesc += ` | IN2: GP${m.in2}`;
     } else if (m.mode === "3pin") {
       pinsDesc += ` | IN2: GP${m.in2} | PWM: GP${m.pwm}`;
     } else if (m.mode === "dirpwm") {
       pinsDesc += ` (DIR) | PWM: GP${m.pwm}`;
     }
-    if (m.inv) pinsDesc += " [Inv]";
+    if (isSwapped) pinsDesc += " [DirSwap]";
 
     const spd = m.speed || 0;
     const isStopped = (spd === 0);
@@ -78,12 +83,15 @@ function renderMotorControllersList() {
         <div style="min-width:0; flex:1;">
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
             <span style="font-size:12px; font-weight:700; color:#f8fafc;">${escapeHtml(m.name)}</span>
-            <span style="font-size:9px; font-weight:700; color:#064e3b; background:#6ee7b7; border-radius:4px; padding:1px 5px;">${modeBadgeText(m.mode)}</span>
+            <span style="font-size:9px; font-weight:700; color:#064e3b; background:#6ee7b7; border-radius:4px; padding:1px 5px;">${modeBadgeText(m.mode, m.inv)}</span>
           </div>
           <div style="font-size:10px; color:#94a3b8; margin-top:2px; font-family:monospace;">${pinsDesc}</div>
         </div>
         <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
           <span id="mtr-spd-disp-${m.id}" style="font-size:11px; font-family:monospace; font-weight:700; color:${isStopped ? "#94a3b8" : "#34d399"};">${motorSpeedLabel(spd)}</span>
+          <button type="button" class="trim-btn" style="padding:4px 7px; background:${isLow ? "#0284c7" : "#334155"};" onclick="toggleMotorPolarity(${m.id})" title="Toggle Active-LOW / Active-HIGH PWM">
+            <span>${isLow ? "Pol: LOW" : "Pol: HIGH"}</span>
+          </button>
           <button type="button" class="trim-btn" style="padding:4px 7px;" onclick="openRenameMotorDialog(${m.id})">
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 20h9"></path>
@@ -202,6 +210,24 @@ function stopAllMotors() {
   showToast("All DC motors stopped", "warn");
 }
 
+async function toggleMotorPolarity(id) {
+  const m = motorControllers.find(item => item.id === id);
+  if (!m) return;
+
+  const currentIsLow = (m.mode === "2pin_inv") || ((m.inv & 2) !== 0);
+  const nextMode = currentIsLow ? "2pin" : "2pin_inv";
+  const nextInv = currentIsLow ? (m.inv & ~2) : (m.inv | 2);
+
+  m.mode = nextMode;
+  m.inv = nextInv;
+  saveMotorsToStorage();
+  renderMotorControllersList();
+
+  await sendCommand(`mtr_cfg ${id} ${nextMode} ${m.in1} ${m.in2} ${m.pwm} ${nextInv} ${m.name}`);
+  await sendCommand(`mtr ${id} 0`);
+  showToast(`Motor polarity switched to ${currentIsLow ? "Active-HIGH" : "Active-LOW"}`, "success");
+}
+
 function requestMotorsSync() {
   showToast("Syncing DC motors from ESP32...", "info");
   sendCommand("getmotors");
@@ -214,11 +240,11 @@ function handleReceivedMotorTelemetry(line) {
     const mtrObj = {
       id: parseInt(parts[0], 10),
       active: parts[1] === "1",
-      mode: parts[2] || "2pin",
+      mode: parts[2] || "2pin_inv",
       in1: parseInt(parts[3], 10),
       in2: parseInt(parts[4], 10),
       pwm: parseInt(parts[5], 10),
-      inv: parts[6] === "1",
+      inv: parseInt(parts[6], 10) || 0,
       speed: parseInt(parts[7], 10) || 0,
       name: parts.slice(8).join(",") || `Motor_${parts[0]}`
     };
@@ -273,11 +299,12 @@ function ensureMotorModalDom() {
       </div>
 
       <div style="margin-top:8px;">
-        <label class="modal-label">Driver Wiring Mode:</label>
+        <label class="modal-label">Driver Wiring Type:</label>
         <select id="edit-mtr-mode" class="modal-input" onchange="onMotorModeChanged()">
-          <option value="2pin">2-Pin PWM (IN1 + IN2) - DRV8833 / MX1508 / L9110S / BTS7960</option>
+          <option value="2pin_inv" selected>2-Pin PWM Inverted (Active-LOW: L9110S / Opto / Stop=3.3V)</option>
+          <option value="2pin">2-Pin PWM (Active-HIGH: DRV8833 / MX1508 / BTS7960)</option>
           <option value="3pin">3-Pin (IN1 + IN2 + PWM) - L298N / TB6612FNG</option>
-          <option value="dirpwm">2-Pin DIR + PWM - Cytron MD10C/MD13S / Pololu</option>
+          <option value="dirpwm">2-Pin DIR + PWM - Cytron / Pololu</option>
         </select>
         <div id="edit-mtr-mode-hint" style="font-size:10px; color:#94a3b8; margin-top:4px;"></div>
       </div>
@@ -296,10 +323,12 @@ function ensureMotorModalDom() {
           <select id="edit-mtr-pwm" class="modal-input" onchange="onMotorPinChanged()"></select>
         </div>
         <div>
-          <label class="modal-label">Direction Polarity:</label>
+          <label class="modal-label">Direction &amp; Polarity:</label>
           <select id="edit-mtr-inv" class="modal-input">
-            <option value="0">Normal</option>
-            <option value="1">Inverted (Swap FWD/REV)</option>
+            <option value="2" selected>Active-LOW / Inverted PWM (Stop = 3.3V)</option>
+            <option value="3">Active-LOW + Inverted Direction</option>
+            <option value="0">Normal (Active-HIGH)</option>
+            <option value="1">Inverted Direction (Swap FWD/REV)</option>
           </select>
         </div>
       </div>
@@ -318,7 +347,7 @@ function ensureMotorModalDom() {
 }
 
 function refreshMotorPinSelects(motorId, in1Val, in2Val, pwmVal) {
-  const mode = document.getElementById("edit-mtr-mode")?.value || "2pin";
+  const mode = document.getElementById("edit-mtr-mode")?.value || "2pin_inv";
   const selIn1 = document.getElementById("edit-mtr-in1");
   const selIn2 = document.getElementById("edit-mtr-in2");
   const selPwm = document.getElementById("edit-mtr-pwm");
@@ -345,7 +374,7 @@ function refreshMotorPinSelects(motorId, in1Val, in2Val, pwmVal) {
     });
   }
 
-  if (selPwm && mode !== "2pin") {
+  if (selPwm && mode !== "2pin" && mode !== "2pin_inv") {
     fillPinSelect(selPwm, {
       current: pwmVal,
       adcOnly: false,
@@ -357,17 +386,22 @@ function refreshMotorPinSelects(motorId, in1Val, in2Val, pwmVal) {
 }
 
 function onMotorModeChanged() {
-  const mode = document.getElementById("edit-mtr-mode")?.value || "2pin";
+  const mode = document.getElementById("edit-mtr-mode")?.value || "2pin_inv";
   const in1Lbl = document.getElementById("edit-mtr-in1-lbl");
   const in2Wrap = document.getElementById("edit-mtr-in2-wrap");
   const pwmWrap = document.getElementById("edit-mtr-pwm-wrap");
   const hint = document.getElementById("edit-mtr-mode-hint");
 
-  if (mode === "2pin") {
+  if (mode === "2pin_inv") {
+    if (in1Lbl) in1Lbl.innerText = "IN1 GPIO (Active-LOW PWM):";
+    if (in2Wrap) in2Wrap.style.display = "";
+    if (pwmWrap) pwmWrap.style.display = "none";
+    if (hint) hint.innerText = "Active-LOW dual-PWM mode: Stop outputs 3.3V on both pins to hold motor stopped. Forward/reverse pulse LOW.";
+  } else if (mode === "2pin") {
     if (in1Lbl) in1Lbl.innerText = "IN1 GPIO (PWM):";
     if (in2Wrap) in2Wrap.style.display = "";
     if (pwmWrap) pwmWrap.style.display = "none";
-    if (hint) hint.innerText = "Dual-PWM mode: IN1 drives forward speed, IN2 drives reverse speed.";
+    if (hint) hint.innerText = "Standard active-HIGH dual-PWM mode: Stop outputs 0V on both pins.";
   } else if (mode === "3pin") {
     if (in1Lbl) in1Lbl.innerText = "IN1 GPIO (Dir 1):";
     if (in2Wrap) in2Wrap.style.display = "";
@@ -396,8 +430,8 @@ function openAddMotorDialog(preferredPin) {
   document.getElementById("modal-motor-header").innerText = "Add New DC Motor Driver";
   document.getElementById("edit-mtr-id").value = "-1";
   document.getElementById("edit-mtr-name").value = `Motor_${motorControllers.length + 1}`;
-  document.getElementById("edit-mtr-mode").value = "2pin";
-  document.getElementById("edit-mtr-inv").value = "0";
+  document.getElementById("edit-mtr-mode").value = "2pin_inv";
+  document.getElementById("edit-mtr-inv").value = "2";
 
   // Default to user's hardware setup: IN1 on GPIO 9, IN2 on GPIO 10
   const p1 = (typeof preferredPin === "number" && preferredPin >= 0) ? preferredPin : firstFreePin(9, false);
@@ -417,8 +451,8 @@ function openEditMotorDialog(id) {
   document.getElementById("modal-motor-header").innerText = `Edit: ${m.name}`;
   document.getElementById("edit-mtr-id").value = m.id;
   document.getElementById("edit-mtr-name").value = m.name;
-  document.getElementById("edit-mtr-mode").value = m.mode;
-  document.getElementById("edit-mtr-inv").value = m.inv ? "1" : "0";
+  document.getElementById("edit-mtr-mode").value = m.mode || "2pin_inv";
+  document.getElementById("edit-mtr-inv").value = String(m.inv !== undefined ? m.inv : 2);
 
   refreshMotorPinSelects(m.id, m.in1, m.in2, m.pwm);
   onMotorModeChanged();
@@ -498,14 +532,14 @@ async function submitMotorRename(e) {
 async function saveMotorModalSubmit() {
   const id = parseInt(document.getElementById("edit-mtr-id")?.value || "-1", 10);
   const name = document.getElementById("edit-mtr-name")?.value.trim() || `Motor_${motorControllers.length + 1}`;
-  const mode = document.getElementById("edit-mtr-mode")?.value || "2pin";
-  const inv = (document.getElementById("edit-mtr-inv")?.value === "1");
+  const mode = document.getElementById("edit-mtr-mode")?.value || "2pin_inv";
+  const inv = parseInt(document.getElementById("edit-mtr-inv")?.value || "2", 10);
 
   let in1 = parseInt(document.getElementById("edit-mtr-in1")?.value || "-1", 10);
   let in2 = parseInt(document.getElementById("edit-mtr-in2")?.value || "-1", 10);
   let pwm = parseInt(document.getElementById("edit-mtr-pwm")?.value || "-1", 10);
 
-  if (mode === "2pin") {
+  if (mode === "2pin" || mode === "2pin_inv") {
     pwm = -1;
     if (in1 < 0 || in2 < 0) {
       showToast("Select both IN1 and IN2 pins", "error");
@@ -558,7 +592,7 @@ async function saveMotorModalSubmit() {
 
     showToast(`Added DC Motor "${cleanName}"`, "success");
     appendLog("Motor", `Created ${cleanName} on ${mode} mode`);
-    await sendCommand(`mtr_add ${mode} ${in1} ${in2} ${pwm} ${inv ? 1 : 0} ${cleanName}`);
+    await sendCommand(`mtr_add ${mode} ${in1} ${in2} ${pwm} ${inv} ${cleanName}`);
   } else {
     const existing = motorControllers.find(m => m.id === id);
     if (existing) {
@@ -575,9 +609,10 @@ async function saveMotorModalSubmit() {
 
     showToast(`Updated DC Motor "${cleanName}"`, "success");
     appendLog("Motor", `Updated ${cleanName} configuration`);
-    await sendCommand(`mtr_cfg ${id} ${mode} ${in1} ${in2} ${pwm} ${inv ? 1 : 0} ${cleanName}`);
+    await sendCommand(`mtr_cfg ${id} ${mode} ${in1} ${in2} ${pwm} ${inv} ${cleanName}`);
   }
 
+  await sendCommand(`mtr ${id < 0 ? 0 : id} 0`);
   setTimeout(() => sendCommand("getmotors"), 350);
 }
 

@@ -199,7 +199,7 @@ static void do_mtr_add(char *p, const rep_t *r)
     char *name = rest(p);
     char err[96];
     int id = -1;
-    if (motor_add(tmode, in1, in2, pwm, inv != 0, name, &id, err, sizeof(err))) {
+    if (motor_add(tmode, in1, in2, pwm, inv, name, &id, err, sizeof(err))) {
         replyf(r, "OK:mtr_add id=%d", id);
     } else {
         reply_err(r, err);
@@ -217,7 +217,7 @@ static void do_mtr_cfg(char *p, const rep_t *r)
     }
     char *name = rest(p);
     char err[96];
-    if (motor_cfg(id, tmode, in1, in2, pwm, inv != 0, name, err, sizeof(err))) {
+    if (motor_cfg(id, tmode, in1, in2, pwm, inv, name, err, sizeof(err))) {
         replyf(r, "OK:mtr_cfg");
     } else {
         reply_err(r, err);
